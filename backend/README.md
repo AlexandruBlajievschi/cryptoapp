@@ -6,7 +6,8 @@ Local PostgreSQL is configured using the root `docker-compose.yml`.
 See [database setup and persistence checks](../docs/Local_PostgreSQL.md).
 `AppDbContext` is registered with the PostgreSQL EF Core provider. Configure
 the root `.env` with the same `POSTGRES_*` settings Compose uses. Development
-launch profiles start PostgreSQL and apply migrations automatically. The backend reads this file in
+startup applies migrations automatically after you start PostgreSQL with Compose.
+The backend reads this file in
 Development; no user-secrets copy is required. Existing market API tests do not
 require Docker.
 
@@ -31,33 +32,31 @@ list and detail endpoints.
 The developer confirmed the container runs on the original port
 5432 and the initial migration was applied on 24 November 2026, then inspected
 the database through the container's `psql` terminal.
-Development launch profiles enable `DevelopmentDatabase:AutoStart`. Before
-serving requests, startup runs `docker compose up --detach --wait postgres`,
-applies pending EF migrations and runs the existing learning seeder. Both
+`appsettings.Development.json` enables `Database:ApplyMigrationsOnStartup`.
+Before serving requests, `Program.cs` applies pending EF migrations and runs
+the existing learning seeder against the configured database. Both
 synchronous and asynchronous EF seeding hooks are
 registered; repeated runs preserve row IDs and do not create duplicate entries.
 
 ### Run the API
 
 ```powershell
+docker compose up -d --wait postgres
 dotnet run --project backend/backend.csproj --launch-profile http
 ```
 
-From `backend/`, simply run `dotnet run`. Docker Desktop's Linux engine must be
-running and the root `.env` must exist. Missing containers are created, stopped
-containers are started, and existing volumes are retained. The API waits for
-database readiness; migration or Docker failures stop startup with an error.
-Repeated starts preserve lesson IDs and avoid duplicate seed entries. Database
-startup is bounded to five minutes, including the first image download.
+Run the commands above from the repository root. Once PostgreSQL is running,
+you can also run `dotnet run` from `backend/`. Docker Compose manages containers
+and retained volumes; the API does not launch Docker or manage container health.
+Migration or database-connection failures stop API startup. Repeated starts
+preserve lesson IDs and avoid duplicate seed entries.
 
-`Infrastructure/Persistence/DevelopmentDatabaseSetup.cs` contains this workflow.
-On Windows it supports both machine-wide and per-user Docker Desktop installs,
-including an IDE session whose PATH still references an older installation.
-Production does not run this workflow. EF commands do not use launch profiles,
-so `dotnet ef database update` remains available for explicit migration work.
-Tests explicitly disable this workflow and use isolated Testcontainers databases.
-To opt out of automatic setup, use `--no-launch-profile` and configure the desired
-environment and database separately.
+Startup migrations require both Development and the configuration flag to be
+enabled. To skip them, pass `--Database:ApplyMigrationsOnStartup=false` to
+`dotnet run`, or set `Database__ApplyMigrationsOnStartup=false` in the environment.
+Production does not perform startup migrations. `dotnet ef database update`
+remains available for explicit migration work. Tests explicitly disable the
+startup flag and migrate their isolated Testcontainers databases in the fixture.
 
 Market endpoint: http://localhost:5123/api/market/coins
 
@@ -150,7 +149,7 @@ and expect HTTP 200 with the Blockchain lesson including Markdown `content`.
 Fetch `/api/learning/lessons/unknown-lesson` and expect HTTP 404 Problem Details
 with the title "Lesson not found.". The developer confirmed the list returns
 six ordered items. The coding agent also verified list, detail and unknown-slug
-responses against the recreated development database after automatic startup,
+responses against the recreated development database after migration/seeding,
 and confirmed repeated startup preserves all six lesson IDs.
 
 ### Code organization

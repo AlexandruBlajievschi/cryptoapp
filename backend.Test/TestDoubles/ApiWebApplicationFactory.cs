@@ -27,7 +27,7 @@ public class ApiWebApplicationFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["DevelopmentDatabase:AutoStart"] = "false" }));
+            new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();

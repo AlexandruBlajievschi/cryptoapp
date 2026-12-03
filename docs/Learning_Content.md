@@ -50,9 +50,9 @@ dotnet ef database update --project backend/backend.csproj
 EF applies pending migrations and then seeds under its
 migration lock, even when no migrations remain to apply. No content is fetched
 from the internet. `LearningSeedCatalog` validates the embedded content before
-the seeder changes any rows. Development launch profiles also migrate and seed
-at API startup after starting the local PostgreSQL Compose service. Production
-startup does not perform this workflow.
+the seeder changes any rows. Development startup also migrates and seeds when
+`Database:ApplyMigrationsOnStartup` is enabled. Start PostgreSQL separately using
+Docker Compose before running the API. Production startup does not migrate.
 
 The catalog is authoritative for entries it owns: lessons are matched by stable
 slug and glossary entries by exact term. Missing entries are inserted; matching

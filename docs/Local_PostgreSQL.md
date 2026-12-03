@@ -52,34 +52,36 @@ The existing `POSTGRES_*` values are shared by both, without copying credentials
 to user-secrets. The API defaults to host `127.0.0.1`; `POSTGRES_PORT` is the host
 port, while the PostgreSQL container still listens internally on 5432.
 
-## Start the backend and database together
+## Start PostgreSQL, then the backend
 
-With Docker Desktop's Linux engine running and the root `.env` configured, run:
+With Docker Desktop's Linux engine running and the root `.env` configured, run
+these commands from the repository root:
 
 ```powershell
+docker compose up -d --wait postgres
 dotnet run --project backend/backend.csproj --launch-profile http
 ```
 
-Or run `dotnet run` from `backend/`. Both Development launch profiles enable
-automatic database setup. The API uses the repository's Compose file to create
-or start PostgreSQL, waits for its health check, applies pending migrations,
-and runs the repeatable seed before accepting HTTP requests. An existing named
-volume is reused. If Docker's data was deleted, a fresh volume, schema and the
-six lessons and 25 glossary terms are recreated. Other deleted data cannot be
-recovered by this seed.
+Once PostgreSQL is running, `dotnet run` from `backend/` also starts the API.
+Compose creates or starts the container and waits for its health check; the API
+itself does not execute Docker commands or manage container readiness.
+Existing named volumes are reused. After database data is deleted, Compose
+initializes PostgreSQL and API startup can recreate the application schema and
+seeded content. Other deleted data is not recovered by seeding.
 
-The API leaves PostgreSQL running when it exits. Docker Desktop itself must
-already be running. Startup fails on Docker/database errors rather than serving
-requests against a partially initialized database. Setup has a five-minute
-timeout including image downloads, with a two-minute Compose health wait.
+`appsettings.Development.json` enables `Database:ApplyMigrationsOnStartup`.
+`Program.cs` checks both the Development environment and this flag, then applies
+pending migrations and runs the existing EF seeding hooks before accepting
+requests. Repeated starts preserve IDs and avoid duplicate seeds. A database or
+migration failure stops startup. PostgreSQL must already be reachable.
 
-The workflow is implemented in `DevelopmentDatabaseSetup` and gated by both
-Development and `DevelopmentDatabase:AutoStart`, enabled in launch profiles.
-Production and integration tests do not start the development Compose service.
-Use `--no-launch-profile` with explicit environment/database configuration when
-you want to manage startup yourself. On Windows, both per-user and machine-wide
-Docker Desktop locations are supported; restart the IDE after reinstalling Docker
-to refresh its PATH for direct `docker` commands. No API override is required.
+To skip startup migrations, pass `--Database:ApplyMigrationsOnStartup=false` to
+`dotnet run`, or set `Database__ApplyMigrationsOnStartup=false`. Production does
+not run startup migrations. Integration tests explicitly disable the flag and
+apply migrations through their PostgreSQL Testcontainers fixture.
+
+After reinstalling Docker Desktop, restart your IDE and terminals to refresh
+PATH before using `docker` commands. No Docker API-version override is required.
 
 ## Configure the backend and apply migrations explicitly
 
@@ -107,8 +109,8 @@ dotnet ef migrations list --project backend/backend.csproj
 
 The initial migration creates `Lessons`, `GlossaryTerms` and EF's migration history
 table. EF's seeding callbacks insert or update the six lessons and 25 glossary
-terms after migrations. Development launch profiles also apply migrations and
-seeding automatically at API startup; these commands remain useful for tooling.
+terms after migrations. Development startup also applies migrations and seeding
+when its configuration flag is enabled; these commands remain useful for tooling.
 Using the `psql` connection described below, inspect the result with `\dt` and:
 
 ```sql
