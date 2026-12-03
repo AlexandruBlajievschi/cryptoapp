@@ -3,7 +3,8 @@
 This setup covers local PostgreSQL and the EF Core foundation for CG-015.
 The backend registers `AppDbContext` with the PostgreSQL provider and includes
 an initial migration for lessons and glossary terms (CG-011). Six lessons and
-25 glossary terms are seeded locally; learning endpoints remain subsequent work.
+25 glossary terms are seeded locally; public lesson list and detail endpoints
+read them from PostgreSQL.
 See [learning content](Learning_Content.md) for the curriculum and update rules.
 
 ## Requirements
@@ -51,7 +52,36 @@ The existing `POSTGRES_*` values are shared by both, without copying credentials
 to user-secrets. The API defaults to host `127.0.0.1`; `POSTGRES_PORT` is the host
 port, while the PostgreSQL container still listens internally on 5432.
 
-## Configure the backend and apply migrations
+## Start the backend and database together
+
+With Docker Desktop's Linux engine running and the root `.env` configured, run:
+
+```powershell
+dotnet run --project backend/backend.csproj --launch-profile http
+```
+
+Or run `dotnet run` from `backend/`. Both Development launch profiles enable
+automatic database setup. The API uses the repository's Compose file to create
+or start PostgreSQL, waits for its health check, applies pending migrations,
+and runs the repeatable seed before accepting HTTP requests. An existing named
+volume is reused. If Docker's data was deleted, a fresh volume, schema and the
+six lessons and 25 glossary terms are recreated. Other deleted data cannot be
+recovered by this seed.
+
+The API leaves PostgreSQL running when it exits. Docker Desktop itself must
+already be running. Startup fails on Docker/database errors rather than serving
+requests against a partially initialized database. Setup has a five-minute
+timeout including image downloads, with a two-minute Compose health wait.
+
+The workflow is implemented in `DevelopmentDatabaseSetup` and gated by both
+Development and `DevelopmentDatabase:AutoStart`, enabled in launch profiles.
+Production and integration tests do not start the development Compose service.
+Use `--no-launch-profile` with explicit environment/database configuration when
+you want to manage startup yourself. On Windows, both per-user and machine-wide
+Docker Desktop locations are supported; restart the IDE after reinstalling Docker
+to refresh its PATH for direct `docker` commands. No API override is required.
+
+## Configure the backend and apply migrations explicitly
 
 The backend uses EF Core and the Npgsql provider, both version 11.0.0.
 `Program.cs` loads the root `.env` in Development through `DatabaseConfiguration`.
@@ -77,8 +107,8 @@ dotnet ef migrations list --project backend/backend.csproj
 
 The initial migration creates `Lessons`, `GlossaryTerms` and EF's migration history
 table. EF's seeding callbacks insert or update the six lessons and 25 glossary
-terms after migrations. Migration and
-seeding application is explicit; starting the API does not change the database.
+terms after migrations. Development launch profiles also apply migrations and
+seeding automatically at API startup; these commands remain useful for tooling.
 Using the `psql` connection described below, inspect the result with `\dt` and:
 
 ```sql

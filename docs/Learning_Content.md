@@ -50,7 +50,9 @@ dotnet ef database update --project backend/backend.csproj
 EF applies pending migrations and then seeds under its
 migration lock, even when no migrations remain to apply. No content is fetched
 from the internet. `LearningSeedCatalog` validates the embedded content before
-the seeder changes any rows. Normal API startup does not migrate or seed.
+the seeder changes any rows. Development launch profiles also migrate and seed
+at API startup after starting the local PostgreSQL Compose service. Production
+startup does not perform this workflow.
 
 The catalog is authoritative for entries it owns: lessons are matched by stable
 slug and glossary entries by exact term. Missing entries are inserted; matching
@@ -67,8 +69,9 @@ application; `EnsureCreated` is not a supported replacement for that workflow.
 SQL migration scripts alone do not execute the seeding callbacks.
 
 `Features/Learning/Contracts` defines `LessonSummaryDto`, `LessonDto` (Markdown
-content), and `GlossaryTermDto` (term and definition). CG-012 will connect
-these contracts to public read endpoints; no learning endpoints are added here.
+content), and `GlossaryTermDto` (term and definition). CG-012 now exposes
+`LessonSummaryDto` through `GET /api/learning/lessons` and `LessonDto` through
+`GET /api/learning/lessons/{slug}`. Glossary reads remain subsequent work.
 
 ## Verification
 
@@ -80,8 +83,10 @@ CG-011 acceptance review:
 | At least 15 concise glossary definitions | Twenty-five locally maintained entries; tests check uniqueness and nonempty definitions. |
 | Defined API contracts and reproducible seed source | Lesson summary/detail and glossary DTOs; embedded JSON/Markdown; repeated PostgreSQL seeding preserves rows and IDs. |
 
-Public HTTP reads are the next ticket, CG-012. No frontend files changed in
-CG-011, so frontend validation is not applicable to this change.
+CG-012's public HTTP reads list lesson summaries and fetch lesson details by
+slug; see the backend guide
+for implementation and manual verification instructions. No frontend files
+changed in CG-011, so frontend validation is not applicable to that change.
 
 Verified locally on 24 November 2026:
 

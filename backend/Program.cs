@@ -1,4 +1,5 @@
 using backend.ExceptionHandling;
+using backend.Features.Learning;
 using backend.Features.Markets;
 using backend.Features.Markets.GetCoins;
 using backend.Features.Markets.GetCoinById;
@@ -23,6 +24,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseAsyncSeeding((context, _, cancellationToken) => LearningSeeder.SeedAsync(context, cancellationToken));
 });
 builder.Services.AddScoped<MarketService>();
+builder.Services.AddScoped<LearningService>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
 builder.Services.AddHttpClient<CoinMarketCapClient>(client =>
@@ -33,6 +35,11 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DevelopmentDatabase:AutoStart"))
+{
+    await DevelopmentDatabaseSetup.InitializeAsync(app);
+}
 
 app.UseExceptionHandler();
 

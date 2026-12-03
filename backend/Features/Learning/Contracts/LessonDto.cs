@@ -1,3 +1,10 @@
 namespace backend.Features.Learning.Contracts;
 
-public sealed record LessonDto(int Id, string Slug, string Title, int SortOrder, string Content);
+public class LessonDto
+{
+    public int Id { get; set; }
+    public required string Slug { get; set; }
+    public required string Title { get; set; }
+    public required int SortOrder { get; set; }
+    public required string Content { get; set; }
+}

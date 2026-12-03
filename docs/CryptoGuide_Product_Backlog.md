@@ -261,6 +261,23 @@ Each ticket below is scoped to a small, demonstrable slice. Every acceptance cri
 - AC: Guest can list lessons and fetch by slug, with no sign-in required.
 - AC: Unknown slug returns 404; lesson content is consistently ordered.
 
+**Status: Done. Acceptance reviewed 3 December 2026.**
+
+| Acceptance criterion | Evidence |
+|---|---|
+| Guest can list lessons | Public `GET /api/learning/lessons`; developer confirmed six ordered summaries; anonymous endpoint tests verify fields and empty results. |
+| Guest can fetch by slug | Public `GET /api/learning/lessons/{slug}`; automated and local HTTP checks verify full Markdown content. |
+| Unknown slug returns 404 | Automated PostgreSQL-backed endpoint tests and local HTTP request confirm 404 Problem Details. |
+| Consistent ordering | EF query orders by `SortOrder`, then `Id`; tests cover tied sort orders; local checks return the six-lesson curriculum in order. |
+
+Validation: `dotnet test backend.Test/backend.Test.csproj --no-restore` passes all
+83 tests, including PostgreSQL Testcontainers integration tests. No frontend
+files changed. Persistence tests separately cover real migrations, repeatable
+seeding and database isolation. Development startup was checked on both a fresh
+schema and repeat startup; row IDs are preserved. Docker Engine was upgraded
+to resolve the old API-version mismatch; tests now run without an API override.
+
+
 **CG-013 — Build learning and glossary pages (M, M)**
 - AC: User can browse/read lessons and explanations on desktop/mobile.
 - AC: Navigation to the next lesson works; glossary terms are discoverable.
@@ -455,22 +472,34 @@ A ticket is **Done** only when:
 - Fix: implement smallest justified change, rerun failing case and regression tests.
 - Reflect: one-sentence root cause and preventive test.
 
-## 9. Current assignment — CG-001
+## 9. Current backend assignment: CG-014
 
-**Status: In Progress — review changes requested**  
-**Review:** [CG-001 review, 13 November 2026](CG-001_Review.md). The developer will create the initial commit after addressing the findings.  
-**Goal:** Set up an intentionally minimal project repository and runnable backend without implementing any external API yet.
+**Status: Ready. Implementation has not started.**
+**Previous backend ticket:** CG-012 is complete; see its acceptance evidence above.
+CG-013 is a frontend ticket. CG-015's PostgreSQL and migration foundation is
+already implemented.
 
-**Developer deliverables:**
-1. A Git repository called `cryptoguide` with `backend/`, `frontend/` and `docs/` directories and a sensible `.gitignore`.
-2. Under `backend/`, a .NET 10 ASP.NET Core Web API project you created manually with CLI/IDE tooling (scaffolding is allowed; the application logic should be yours).
-3. `GET /api/health` returning HTTP 200 and a small JSON object with a healthy status.
-4. Confirmation from terminal/Postman that the endpoint works, a successful `dotnet build`, and a first Git commit.
-5. One short description of how an HTTP request reaches your endpoint.
+**Goal:** Add a quiz API that grades answers on the server and returns educational
+feedback, following the existing Learning controller/service/contracts structure.
 
-**Not in CG-001:** React setup, database, CMC API, authentication, Docker, Stripe, resilience, architecture layering.
+**Acceptance criteria:**
+1. At least one quiz with five questions.
+2. Server grades submitted answers and returns a score and educational explanations.
+3. The client cannot set its own score.
+4. Missing or invalid answers return validation errors.
 
-**Review handoff:** Share your folder tree, command(s) used, HTTP status/response from Postman, build output, and any error you debugged. Tech Lead will review against the AC and assign CG-002 when complete.
+**Backlog route:** `POST /api/learning/quizzes/{quizId}/submissions`.
+
+**First step:** Agree on the quiz/question/answer model, reproducible seed content,
+submission request and feedback DTOs, then implement the submission flow with
+explicit request validation. Decide how quiz questions are exposed without
+revealing correct answers before grading. No quiz API implementation is included
+in CG-012.
+
+**Verification expectations:** Unit tests for grading and validation; PostgreSQL
+integration tests for the submission endpoint covering correct, incorrect,
+missing and invalid answers and unknown quizzes; manual success and error checks.
+Continue one backend ticket at a time under the teaching agreement above.
 
 ---
 

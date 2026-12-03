@@ -20,8 +20,8 @@ A cryptocurrency application with a .NET backend and frontend.
 ## Local database
 
 Follow [Local PostgreSQL setup](docs/Local_PostgreSQL.md) to configure the ignored
-`.env`, start the database, configure the API connection string and apply EF Core
-migrations. The initial schema contains lessons and glossary terms.
+`.env` and start Docker Desktop. Development `dotnet run` starts PostgreSQL,
+applies EF Core migrations and seeds lessons and glossary terms automatically.
 See [learning content and seeding](docs/Learning_Content.md) for the six-lesson
 curriculum and 25 locally maintained glossary entries.
 

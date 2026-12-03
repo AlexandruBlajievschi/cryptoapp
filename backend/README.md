@@ -2,11 +2,11 @@
 
 Requires .NET 11 SDK. Run these commands from the repository root.
 
-Local PostgreSQL is configured separately using the root `docker-compose.yml`.
+Local PostgreSQL is configured using the root `docker-compose.yml`.
 See [database setup and persistence checks](../docs/Local_PostgreSQL.md).
 `AppDbContext` is registered with the PostgreSQL EF Core provider. Configure
-the root `.env` with the same `POSTGRES_*` settings Compose uses and apply
-migrations using the linked setup guide. The backend reads this file in
+the root `.env` with the same `POSTGRES_*` settings Compose uses. Development
+launch profiles start PostgreSQL and apply migrations automatically. The backend reads this file in
 Development; no user-secrets copy is required. Existing market API tests do not
 require Docker.
 
@@ -26,15 +26,15 @@ supports migration commands and is private to the backend project.
 
 CG-011 now includes six original lessons, 25 curated glossary terms, repeatable
 offline seeding and response DTOs. See [learning content and seeding](../docs/Learning_Content.md)
-for the full curriculum, glossary and update rules. CG-012 adds
-read endpoints. The developer confirmed the container runs on the original port
+for the full curriculum, glossary and update rules. CG-012 adds public lesson
+list and detail endpoints.
+The developer confirmed the container runs on the original port
 5432 and the initial migration was applied on 24 November 2026, then inspected
 the database through the container's `psql` terminal.
-No automatic startup migration or database connection is performed, so market
-requests continue to work independently of PostgreSQL. Resolving the context
-requires the database settings from `.env` or explicit environment configuration.
-Run `dotnet ef database update --project backend/backend.csproj` in Development
-to migrate and seed. Both synchronous and asynchronous EF seeding hooks are
+Development launch profiles enable `DevelopmentDatabase:AutoStart`. Before
+serving requests, startup runs `docker compose up --detach --wait postgres`,
+applies pending EF migrations and runs the existing learning seeder. Both
+synchronous and asynchronous EF seeding hooks are
 registered; repeated runs preserve row IDs and do not create duplicate entries.
 
 ### Run the API
@@ -42,6 +42,22 @@ registered; repeated runs preserve row IDs and do not create duplicate entries.
 ```powershell
 dotnet run --project backend/backend.csproj --launch-profile http
 ```
+
+From `backend/`, simply run `dotnet run`. Docker Desktop's Linux engine must be
+running and the root `.env` must exist. Missing containers are created, stopped
+containers are started, and existing volumes are retained. The API waits for
+database readiness; migration or Docker failures stop startup with an error.
+Repeated starts preserve lesson IDs and avoid duplicate seed entries. Database
+startup is bounded to five minutes, including the first image download.
+
+`Infrastructure/Persistence/DevelopmentDatabaseSetup.cs` contains this workflow.
+On Windows it supports both machine-wide and per-user Docker Desktop installs,
+including an IDE session whose PATH still references an older installation.
+Production does not run this workflow. EF commands do not use launch profiles,
+so `dotnet ef database update` remains available for explicit migration work.
+Tests explicitly disable this workflow and use isolated Testcontainers databases.
+To opt out of automatic setup, use `--no-launch-profile` and configure the desired
+environment and database separately.
 
 Market endpoint: http://localhost:5123/api/market/coins
 
@@ -52,7 +68,90 @@ dotnet test backend.Test/backend.Test.csproj
 ```
 
 Integration tests start the API in a test host; you do not need
-to run the API separately.
+to run the API separately. Database-backed integration tests require Docker
+with Linux containers. Testcontainers starts a temporary `postgres:18-bookworm`
+container (the same image as development) on a dynamically assigned port. The
+development Compose database does not need to be running. The first run may
+download PostgreSQL and the Testcontainers cleanup image.
+
+Use the installed Docker engine directly; no Docker API-version override is
+required. If Docker Desktop was reinstalled to a different directory, restart
+your IDE and terminal to refresh PATH before using the `docker` command directly.
+Unit tests and market endpoint tests can run without Docker:
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj --filter "FullyQualifiedName~backend.Test.Unit|FullyQualifiedName~MarketEndpointTests"
+```
+
+`backend.Test/TestDoubles/ApiWebApplicationFactory.cs` provides the shared test
+host configuration. It replaces the development connection with the provided
+test connection, registers Npgsql and the real seeding hooks, uses Development
+for OpenAPI checks, and logs to the console
+without requiring Windows Event Log access. `CreateApiClient(factory)` supplies
+the common HTTPS base address and disables redirects.
+
+`PostgreSqlFixture` uses xUnit's class-fixture lifecycle to start one container
+for each test class that uses it. Its `CreateFactoryAsync` creates a uniquely named
+database for each factory and applies the actual EF migrations and content
+seeding. Databases disappear when the fixture disposes the container.
+
+Endpoint test classes use xUnit's per-test lifecycle for every test case,
+including each theory data row. Learning tests implement `IAsyncLifetime`:
+`InitializeAsync` creates a fresh factory, migrates/seeds its database and clears
+the seeded content so individual tests can arrange their own records.
+`SeedLessonsAsync` saves each test's data in a short-lived scope, and
+`DisposeAsync` cleans up the client and factory. Market tests use `IDisposable`
+for cleanup and configure their provider handler before sending requests.
+The factory accepts an optional service-configuration callback for such feature
+overrides. Market tests do not need to create database tables.
+Tests without database access omit the connection string; attempting to resolve
+`AppDbContext` then fails explicitly instead of connecting to development.
+`Integration/Infrastructure/Persistence/PostgreSqlFixtureTests.cs` verifies
+database isolation. `LearningSeederTests.cs` in the same folder verifies that
+repeated migration/seeding preserves all six lessons and 25 glossary entries,
+including their IDs and curriculum order. Both query `AppDbContext` directly;
+HTTP behavior stays in the feature endpoint tests. No SQLite dependency
+or `EnsureCreatedAsync` schema creation is used in tests.
+
+### Lesson reads (CG-012)
+
+`GET /api/learning/lessons` is public and returns `{"data":[...]}` with lesson
+summaries containing `id`, `slug`, `title` and `sortOrder`. Full Markdown content
+is excluded. Results are ordered by `SortOrder`, then `Id`; an empty database
+returns HTTP 200 with `{"data":[]}`.
+
+`GET /api/learning/lessons/{slug}` is also public and returns a single `LessonDto`
+under `data`, with the same summary fields plus the full Markdown `content`.
+Slugs are matched exactly and case-sensitively against the stored lowercase
+values; no trimming or normalization is performed. Unknown slugs, partial
+matches and different casing return HTTP 404 Problem Details with the title
+"Lesson not found.".
+
+`Features/Learning/LearningController.cs` inherits the same base controller as
+markets and delegates to the scoped `LearningService`. The service queries
+`AppDbContext` without tracking, projects directly into `LessonSummaryDto` or
+`LessonDto`, and passes request cancellation to EF Core. Detail lookup uses the
+unique slug and returns null when no row matches; the controller translates
+that result into 404. There is no new repository layer or request validator.
+
+`backend.Test/Integration/Features/Learning/LearningEndpointTests.cs` follows the
+existing test-host structure and uses isolated PostgreSQL databases to verify public
+access, summary fields, ordering including tied sort orders, and empty results.
+They also check full detail responses, unchanged Markdown, missing/nonmatching
+slugs returning Problem Details, and OpenAPI routes and the slug parameter.
+They now execute real PostgreSQL migrations and seeding and do not modify the
+development PostgreSQL database.
+
+For manual verification, start the seeded PostgreSQL database and API, then send
+the requests in [Learning.http](../docs/api/Learning.http) or use Swagger/Postman.
+Expect HTTP 200 and six summaries ordered from `what-is-crypto` to
+`risks-and-scams`, with no `content` field. Fetch `/api/learning/lessons/blockchain`
+and expect HTTP 200 with the Blockchain lesson including Markdown `content`.
+Fetch `/api/learning/lessons/unknown-lesson` and expect HTTP 404 Problem Details
+with the title "Lesson not found.". The developer confirmed the list returns
+six ordered items. The coding agent also verified list, detail and unknown-slug
+responses against the recreated development database after automatic startup,
+and confirmed repeated startup preserves all six lesson IDs.
 
 ### Code organization
 
