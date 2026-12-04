@@ -16,6 +16,28 @@ A cryptocurrency application with a .NET backend and frontend.
 - .NET 11 SDK (11.0.100 or a newer patch in the same feature band)
 - Node.js (if required by your frontend)
 - Docker Desktop with Docker Compose and Linux containers (for local PostgreSQL)
+- GNU Make (`make` on PATH; on Windows, install it and run from a terminal
+  where `make`, `docker` and `dotnet` are available)
+
+## Development commands
+
+Run these commands from the repository root after configuring `.env` as
+described in [Local PostgreSQL setup](docs/Local_PostgreSQL.md).
+
+```bash
+make up
+make test
+```
+
+`make up` starts PostgreSQL through Docker Compose, waits for it to be healthy,
+then runs the backend at http://localhost:5123 in the foreground. Development
+startup applies migrations and seeds learning content. Press Ctrl+C to stop the
+API; PostgreSQL keeps running. Use `docker compose down` to stop it while retaining
+the database volume.
+
+`make test` runs `dotnet test` for `backend.Test/backend.Test.csproj`. Docker must
+be running for database integration tests, which create their own temporary
+containers; the development database and API do not need to be running.
 
 ## Local database
 

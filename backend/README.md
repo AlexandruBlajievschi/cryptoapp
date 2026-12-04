@@ -40,6 +40,9 @@ registered; repeated runs preserve row IDs and do not create duplicate entries.
 
 ### Run the API
 
+From the repository root, `make up` starts PostgreSQL, waits for it to be healthy,
+and runs the API. The equivalent commands are:
+
 ```powershell
 docker compose up -d --wait postgres
 dotnet run --project backend/backend.csproj --launch-profile http
@@ -61,6 +64,8 @@ startup flag and migrate their isolated Testcontainers databases in the fixture.
 Market endpoint: http://localhost:5123/api/market/coins
 
 ### Run backend tests
+
+From the repository root, use `make test`, or run the underlying command directly:
 
 ```powershell
 dotnet test backend.Test/backend.Test.csproj
