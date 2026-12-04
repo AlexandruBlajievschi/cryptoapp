@@ -62,7 +62,12 @@ edit the version-controlled source files instead. Unrelated rows are retained.
 Removing an item from the catalog does not delete its database row. Renaming a
 slug or term needs a deliberate data migration to preserve identity.
 
-Both paths save their changes atomically through `SaveChanges`. Seeding is
+Both paths save their changes atomically through `SaveChanges`.
+`Infrastructure/Persistence/LearningSeeder` coordinates the process: it checks
+applied migrations, loads and validates the catalog, then calls `LessonSeeder`,
+`GlossarySeeder` and `QuizSeeder` in that order. These seeders live in
+`Features/Learning/Seeding` and own their queries and content updates. The entry
+point saves once at the end. Seeding is
 skipped when the initial schema migration is not applied, including a downgrade
 to an empty database. Use migrations to initialise this
 application; `EnsureCreated` is not a supported replacement for that workflow.
