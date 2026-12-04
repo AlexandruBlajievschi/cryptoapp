@@ -11,6 +11,9 @@ public class AppDbContext : DbContext
 
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<GlossaryTerm> GlossaryTerms => Set<GlossaryTerm>();
+    public DbSet<Quiz> Quizzes => Set<Quiz>();
+    public DbSet<QuizQuestion> QuizQuestions => Set<QuizQuestion>();
+    public DbSet<QuizAnswerOption> QuizAnswerOptions => Set<QuizAnswerOption>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,6 +30,27 @@ public class AppDbContext : DbContext
         {
             entity.Property(term => term.Term).HasMaxLength(120);
             entity.HasIndex(term => term.Term).IsUnique();
+        });
+
+        modelBuilder.Entity<Quiz>(entity =>
+        {
+            entity.Property(quiz => quiz.Slug).HasMaxLength(160);
+            entity.HasIndex(quiz => quiz.Slug).IsUnique();
+            entity.Property(quiz => quiz.Title).HasMaxLength(200);
+            entity.HasMany(quiz => quiz.Questions).WithOne()
+                .HasForeignKey(question => question.QuizId);
+        });
+
+        modelBuilder.Entity<QuizQuestion>(entity =>
+        {
+            entity.HasIndex(question => new { question.QuizId, question.SortOrder }).IsUnique();
+            entity.HasMany(question => question.Options).WithOne()
+                .HasForeignKey(option => option.QuizQuestionId);
+        });
+
+        modelBuilder.Entity<QuizAnswerOption>(entity =>
+        {
+            entity.HasIndex(option => new { option.QuizQuestionId, option.SortOrder }).IsUnique();
         });
     }
 }

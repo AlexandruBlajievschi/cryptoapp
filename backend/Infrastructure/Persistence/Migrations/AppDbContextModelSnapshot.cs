@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261124181412_InitialLearningSchema";
+    public override string LastMigrationId => "20261204114745_AddLearningQuizzes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -82,6 +82,119 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Lessons");
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.Quiz", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Slug")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Slug")
+                    .IsUnique();
+
+                b.ToTable("Quizzes");
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.QuizAnswerOption", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("IsCorrect")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("QuizQuestionId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("QuizQuestionId", "SortOrder")
+                    .IsUnique();
+
+                b.ToTable("QuizAnswerOptions");
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.QuizQuestion", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Explanation")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("QuizId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("QuizId", "SortOrder")
+                    .IsUnique();
+
+                b.ToTable("QuizQuestions");
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.QuizAnswerOption", b =>
+            {
+                b.HasOne("backend.Features.Learning.Entities.QuizQuestion", null)
+                    .WithMany("Options")
+                    .HasForeignKey("QuizQuestionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.QuizQuestion", b =>
+            {
+                b.HasOne("backend.Features.Learning.Entities.Quiz", null)
+                    .WithMany("Questions")
+                    .HasForeignKey("QuizId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.Quiz", b =>
+            {
+                b.Navigation("Questions");
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.QuizQuestion", b =>
+            {
+                b.Navigation("Options");
             });
 #pragma warning restore 612, 618
     }

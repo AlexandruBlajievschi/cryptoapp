@@ -1,4 +1,5 @@
 using backend.Controllers;
+using backend.Features.Learning.SubmitQuiz;
 using Microsoft.AspNetCore.Mvc;
 
 namespace backend.Features.Learning;
@@ -31,5 +32,40 @@ public class LearningController : BaseApiController
         }
 
         return Ok(new { data = lesson });
+    }
+
+    [HttpGet("quizzes/{slug}")]
+    public async Task<IActionResult> GetQuizBySlug([FromRoute] string slug, CancellationToken cancellationToken)
+    {
+        var quiz = await _learningService.GetQuizBySlugAsync(cancellationToken, slug);
+        if (quiz is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: "Quiz not found.");
+        }
+
+        return Ok(new { data = quiz });
+    }
+
+    [HttpPost("quizzes/{quizId:int}/submissions")]
+    public async Task<IActionResult> SubmitQuiz([FromRoute] int quizId, [FromBody] SubmitQuizRequest request,
+        CancellationToken cancellationToken)
+    {
+        var quiz = await _learningService.GetQuizForSubmissionAsync(cancellationToken, quizId);
+        if (quiz is null)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: "Quiz not found.");
+        }
+
+        var validator = new SubmitQuizRequestValidator(quiz);
+        var validationResult = await validator.ValidateAsync(request, cancellationToken);
+        if (!validationResult.IsValid)
+        {
+            return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary())
+            {
+                Title = "Please check your quiz answers."
+            });
+        }
+
+        return Ok(new { data = QuizGrader.Grade(quiz, request) });
     }
 }

@@ -6,7 +6,8 @@ namespace backend.Features.Learning.Seeding;
 
 public sealed record LearningSeedCatalog(
     IReadOnlyList<Lesson> Lessons,
-    IReadOnlyList<GlossaryTerm> GlossaryTerms)
+    IReadOnlyList<GlossaryTerm> GlossaryTerms,
+    IReadOnlyList<Quiz> Quizzes)
 {
     public static LearningSeedCatalog Load()
     {
@@ -35,7 +36,29 @@ public sealed record LearningSeedCatalog(
             throw new InvalidOperationException("Learning seed content is incomplete or contains invalid/duplicate entries.");
         }
 
-        return new LearningSeedCatalog(lessons, glossary);
+        var quizzes = JsonSerializer.Deserialize<Quiz[]>(ReadResource("quizzes.json"),
+            JsonSerializerOptions.Web) ?? throw new InvalidOperationException("Missing quiz seed entries.");
+        ValidateQuizzes(quizzes);
+
+        return new LearningSeedCatalog(lessons, glossary, quizzes);
+    }
+
+    private static void ValidateQuizzes(Quiz[] quizzes)
+    {
+        if (quizzes.Length == 0
+            || quizzes.Select(quiz => quiz.Slug).Distinct(StringComparer.OrdinalIgnoreCase).Count() != quizzes.Length
+            || quizzes.Any(quiz => !Regex.IsMatch(quiz.Slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$")
+                || quiz.Slug.Length > 160 || string.IsNullOrWhiteSpace(quiz.Title) || quiz.Title.Length > 200
+                || quiz.Questions.Count < 5
+                || quiz.Questions.Select(question => question.SortOrder).Distinct().Count() != quiz.Questions.Count
+                || quiz.Questions.Any(question => question.SortOrder <= 0
+                    || string.IsNullOrWhiteSpace(question.Text) || string.IsNullOrWhiteSpace(question.Explanation)
+                    || question.Options.Count < 2 || question.Options.Count(option => option.IsCorrect) != 1
+                    || question.Options.Select(option => option.SortOrder).Distinct().Count() != question.Options.Count
+                    || question.Options.Any(option => option.SortOrder <= 0 || string.IsNullOrWhiteSpace(option.Text)))))
+        {
+            throw new InvalidOperationException("Quiz seed content is incomplete or contains invalid/duplicate entries.");
+        }
     }
 
     private static string ReadResource(string name)

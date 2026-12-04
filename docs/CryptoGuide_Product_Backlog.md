@@ -286,6 +286,9 @@ to resolve the old API-version mismatch; tests now run without an API override.
 - AC: At least one quiz with five questions; server grades answers and returns score + educational explanations.
 - AC: Client cannot set its own score; missing/invalid answers receive validation errors.
 
+**Status: Done. Developer acceptance confirmed 4 December 2026.**
+See section 9 for implementation and verification evidence.
+
 ### Milestone D — Accounts and progress (Sprint 3)
 
 **CG-015 — Set up local PostgreSQL and EF migrations (M, M)**
@@ -474,7 +477,7 @@ A ticket is **Done** only when:
 
 ## 9. Current backend assignment: CG-014
 
-**Status: Ready. Implementation has not started.**
+**Status: Done. Developer acceptance confirmed 4 December 2026.**
 **Previous backend ticket:** CG-012 is complete; see its acceptance evidence above.
 CG-013 is a frontend ticket. CG-015's PostgreSQL and migration foundation is
 already implemented.
@@ -490,11 +493,27 @@ feedback, following the existing Learning controller/service/contracts structure
 
 **Backlog route:** `POST /api/learning/quizzes/{quizId}/submissions`.
 
-**First step:** Agree on the quiz/question/answer model, reproducible seed content,
-submission request and feedback DTOs, then implement the submission flow with
-explicit request validation. Decide how quiz questions are exposed without
-revealing correct answers before grading. No quiz API implementation is included
-in CG-012.
+**Implementation:** Plain quiz/question/option entities follow the existing
+Learning structure. An EF migration adds their tables; the embedded
+`quizzes.json` seeds a five-question `crypto-basics` quiz with repeatable IDs.
+`GET /api/learning/quizzes/{slug}` exposes ordered questions/options without the
+answer key. Submissions are validated against the loaded quiz and graded by a
+pure helper. Results return correct-answer count, total questions and educational
+feedback. Attempts are not persisted; progress remains CG-018.
+
+**Agent validation, 4 December 2026:** All 124 backend tests pass, including
+PostgreSQL-backed quiz reads/submissions, missing/invalid/duplicate answers,
+unknown quizzes, answer-key exclusion and client-supplied score rejection.
+Local HTTP checks returned 200 for quiz reads, 2/5 for a mixed submission, 5/5
+for correct answers, 400 for empty answers and 404 for an unknown quiz.
+The local development migration and seed startup also succeeded.
+The final build passes without warnings. Additional tests verify readable
+question-specific validation errors independently of submission order.
+
+**Developer acceptance:** The developer manually exercised the quiz API,
+confirmed the feature works, reviewed the validation response improvements,
+and accepted the ticket for commit and push. Repeatable manual requests remain
+in `docs/api/Learning.http`.
 
 **Verification expectations:** Unit tests for grading and validation; PostgreSQL
 integration tests for the submission endpoint covering correct, incorrect,

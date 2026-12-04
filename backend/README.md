@@ -157,6 +157,40 @@ six ordered items. The coding agent also verified list, detail and unknown-slug
 responses against the recreated development database after migration/seeding,
 and confirmed repeated startup preserves all six lesson IDs.
 
+### Quiz API (CG-014)
+
+`GET /api/learning/quizzes/crypto-basics` is public and returns the seeded quiz's
+ID, slug, title and ordered questions/options under `data`. Correct answers and
+explanations are excluded from this response. Unknown slugs return 404.
+
+`POST /api/learning/quizzes/{quizId}/submissions` accepts an `answers` array of
+`{ "questionId": 1, "selectedOptionId": 2 }` objects. Use actual IDs from the GET
+response. Supply exactly one answer per question, in any order. Missing, null,
+duplicate or unknown answers and options from another question return 400
+Validation Problem Details. Unknown quizzes return 404. Malformed JSON and
+unrecognized properties, including client-supplied scores, are rejected with 400.
+Quiz answer validation uses the title `Please check your quiz answers.` and
+readable keys such as `Question 2`. Messages include the question text and how
+to correct the submission. General submission errors use the `Quiz` key.
+These question labels follow `SortOrder`, regardless of the submitted answer order.
+
+The response contains `data.quizId`, `correctAnswers`, `totalQuestions` and
+ordered `answers` feedback. Each feedback item includes the question ID, selected
+and correct option IDs, correctness and the educational explanation. The score
+is a count out of the total (for example 4 out of 5). Guests can submit repeatedly;
+this ticket does not persist attempts or learning progress (CG-018).
+
+The existing Learning controller/service handles routes and EF queries.
+`SubmitQuiz/SubmitQuizRequestValidator` validates against the loaded quiz, so the
+controller creates it per submission. `QuizGrader` is a small pure helper that
+grades validated answers using the database answer key. No repository is added.
+Quiz reads, submission reads and seeding explicitly use a single EF query for
+the small question/option graph.
+
+Use [Learning.http](../docs/api/Learning.http) for manual checks. Automated tests
+cover grading, validation, PostgreSQL endpoint responses, answer-key exclusion,
+malformed JSON, score tampering and OpenAPI routes.
+
 ### Code organization
 
 `Features/Markets` groups application code by market use case:

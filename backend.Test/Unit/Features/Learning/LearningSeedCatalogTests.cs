@@ -38,15 +38,35 @@ public class LearningSeedCatalogTests
     }
 
     [Fact]
+    public void Quizzes_ContainFiveOrderedQuestionsWithOneCorrectOptionEach()
+    {
+        var quiz = Assert.Single(LearningSeedCatalog.Load().Quizzes);
+
+        Assert.Equal("crypto-basics", quiz.Slug);
+        Assert.Equal(Enumerable.Range(1, 5), quiz.Questions.Select(question => question.SortOrder));
+        Assert.All(quiz.Questions, question =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(question.Text));
+            Assert.False(string.IsNullOrWhiteSpace(question.Explanation));
+            Assert.Equal(Enumerable.Range(1, 3), question.Options.Select(option => option.SortOrder));
+            Assert.Single(question.Options, option => option.IsCorrect);
+            Assert.All(question.Options, option => Assert.False(string.IsNullOrWhiteSpace(option.Text)));
+        });
+    }
+
+    [Fact]
     public void LoadingAgain_ReturnsIndependentEntities()
     {
         var first = LearningSeedCatalog.Load();
         first.Lessons[0].Title = "Changed in memory";
         first.GlossaryTerms[0].Definition = "Changed in memory";
+        first.Quizzes[0].Questions[0].Options[0].Text = "Changed in memory";
 
         var second = LearningSeedCatalog.Load();
 
         Assert.NotEqual(first.Lessons[0].Title, second.Lessons[0].Title);
         Assert.NotEqual(first.GlossaryTerms[0].Definition, second.GlossaryTerms[0].Definition);
+        Assert.NotEqual(first.Quizzes[0].Questions[0].Options[0].Text,
+            second.Quizzes[0].Questions[0].Options[0].Text);
     }
 }
