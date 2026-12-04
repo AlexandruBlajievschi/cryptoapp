@@ -14,3 +14,40 @@ GET {{backend_HostAddress}}/api/learning/lessons/unknown-lesson
 Accept: application/problem+json
 
 ###
+
+# @name readQuiz
+GET {{backend_HostAddress}}/api/learning/quizzes/crypto-basics
+Accept: application/json
+
+###
+
+# Run readQuiz first. These select the first displayed option for each question.
+POST {{backend_HostAddress}}/api/learning/quizzes/{{readQuiz.response.body.$.data.id}}/submissions
+Content-Type: application/json
+Accept: application/json
+
+{
+  "answers": [
+    { "questionId": {{readQuiz.response.body.$.data.questions[0].id}}, "selectedOptionId": {{readQuiz.response.body.$.data.questions[0].options[0].id}} },
+    { "questionId": {{readQuiz.response.body.$.data.questions[1].id}}, "selectedOptionId": {{readQuiz.response.body.$.data.questions[1].options[0].id}} },
+    { "questionId": {{readQuiz.response.body.$.data.questions[2].id}}, "selectedOptionId": {{readQuiz.response.body.$.data.questions[2].options[0].id}} },
+    { "questionId": {{readQuiz.response.body.$.data.questions[3].id}}, "selectedOptionId": {{readQuiz.response.body.$.data.questions[3].options[0].id}} },
+    { "questionId": {{readQuiz.response.body.$.data.questions[4].id}}, "selectedOptionId": {{readQuiz.response.body.$.data.questions[4].options[0].id}} }
+  ]
+}
+
+###
+
+# Expected: 400 Validation Problem Details.
+POST {{backend_HostAddress}}/api/learning/quizzes/{{readQuiz.response.body.$.data.id}}/submissions
+Content-Type: application/json
+
+{ "answers": [] }
+
+###
+
+# Expected: 404 Quiz not found.
+GET {{backend_HostAddress}}/api/learning/quizzes/unknown-quiz
+Accept: application/problem+json
+
+###

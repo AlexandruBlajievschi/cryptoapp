@@ -1,4 +1,5 @@
 using backend.Features.Learning.Contracts;
+using backend.Features.Learning.Entities;
 using backend.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,5 +44,38 @@ public class LearningService
                 Content = lesson.Content
             })
             .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<QuizDto?> GetQuizBySlugAsync(CancellationToken cancellationToken, string slug)
+    {
+        return await _dbContext.Quizzes.AsNoTracking().AsSingleQuery()
+            .Where(quiz => quiz.Slug == slug)
+            .Select(quiz => new QuizDto
+            {
+                Id = quiz.Id,
+                Slug = quiz.Slug,
+                Title = quiz.Title,
+                Questions = quiz.Questions.OrderBy(question => question.SortOrder).ThenBy(question => question.Id)
+                    .Select(question => new QuizQuestionDto
+                    {
+                        Id = question.Id,
+                        Text = question.Text,
+                        SortOrder = question.SortOrder,
+                        Options = question.Options.OrderBy(option => option.SortOrder).ThenBy(option => option.Id)
+                            .Select(option => new QuizAnswerOptionDto
+                            {
+                                Id = option.Id,
+                                Text = option.Text,
+                                SortOrder = option.SortOrder
+                            }).ToList()
+                    }).ToList()
+            }).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<Quiz?> GetQuizForSubmissionAsync(CancellationToken cancellationToken, int quizId)
+    {
+        return await _dbContext.Quizzes.AsNoTracking().AsSingleQuery()
+            .Include(quiz => quiz.Questions).ThenInclude(question => question.Options)
+            .SingleOrDefaultAsync(quiz => quiz.Id == quizId, cancellationToken);
     }
 }

@@ -1,0 +1,58 @@
+[
+  {
+    "slug": "crypto-basics",
+    "title": "Crypto basics",
+    "questions": [
+      {
+        "text": "What does a blockchain record?",
+        "explanation": "A blockchain records transactions in linked blocks shared across a network. It does not guarantee that an asset will increase in value.",
+        "sortOrder": 1,
+        "options": [
+          { "text": "Transactions in linked blocks", "sortOrder": 1, "isCorrect": true },
+          { "text": "Guaranteed future prices", "sortOrder": 2, "isCorrect": false },
+          { "text": "Every user's private keys", "sortOrder": 3, "isCorrect": false }
+        ]
+      },
+      {
+        "text": "What is an altcoin?",
+        "explanation": "Altcoin commonly means a cryptocurrency other than Bitcoin. The label alone tells you nothing about its safety or value.",
+        "sortOrder": 2,
+        "options": [
+          { "text": "A guaranteed safer version of Bitcoin", "sortOrder": 1, "isCorrect": false },
+          { "text": "A cryptocurrency other than Bitcoin", "sortOrder": 2, "isCorrect": true },
+          { "text": "A password for a crypto exchange", "sortOrder": 3, "isCorrect": false }
+        ]
+      },
+      {
+        "text": "Who should you share your wallet's seed phrase with?",
+        "explanation": "Keep your seed phrase private and backed up securely. Someone who obtains it may be able to control your wallet; legitimate support does not need it.",
+        "sortOrder": 3,
+        "options": [
+          { "text": "Anyone claiming to be wallet support", "sortOrder": 1, "isCorrect": false },
+          { "text": "People offering guaranteed returns", "sortOrder": 2, "isCorrect": false },
+          { "text": "No one; keep it private", "sortOrder": 3, "isCorrect": true }
+        ]
+      },
+      {
+        "text": "Who typically controls the private keys when you leave crypto on a custodial exchange?",
+        "explanation": "A custodial exchange typically controls the private keys on your behalf. Your ability to withdraw depends on the platform, so custody introduces additional risk.",
+        "sortOrder": 4,
+        "options": [
+          { "text": "The exchange", "sortOrder": 1, "isCorrect": true },
+          { "text": "Only you, in every case", "sortOrder": 2, "isCorrect": false },
+          { "text": "Every user of the blockchain", "sortOrder": 3, "isCorrect": false }
+        ]
+      },
+      {
+        "text": "How should you treat an offer promising guaranteed high crypto returns?",
+        "explanation": "Guaranteed high returns are a warning sign of a scam. Crypto prices can fall sharply, and no offer removes the risk of loss.",
+        "sortOrder": 5,
+        "options": [
+          { "text": "As proof that losses are impossible", "sortOrder": 1, "isCorrect": false },
+          { "text": "As a warning sign that needs caution", "sortOrder": 2, "isCorrect": true },
+          { "text": "As a reason to share your seed phrase", "sortOrder": 3, "isCorrect": false }
+        ]
+      }
+    ]
+  }
+]

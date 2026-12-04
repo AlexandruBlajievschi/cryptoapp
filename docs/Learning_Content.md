@@ -75,6 +75,33 @@ content), and `GlossaryTermDto` (term and definition). CG-012 now exposes
 
 ## Verification
 
+### Quiz persistence (CG-014)
+
+`Features/Learning/SeedData/quizzes.json` contains the `crypto-basics` quiz with
+five single-choice questions and three options per question. Each question has
+one correct option and an explanation. The catalog validates this content before
+seeding. The quiz covers blockchain records, altcoins, seed phrases, exchange
+custody and scam warning signs.
+
+`AddLearningQuizzes` creates `Quizzes`, `QuizQuestions` and `QuizAnswerOptions`.
+Quiz slugs are unique; question order is unique within a quiz, and option order
+is unique within a question. Foreign keys cascade deletes from quizzes to
+questions and options.
+
+Both EF seeding hooks update existing content and preserve IDs. Quizzes are
+matched by slug, questions by `SortOrder` within a quiz, and options by `SortOrder`
+within a question. Keep these keys stable when editing text or correct answers.
+Changing order keys, removing seed items or moving questions requires a deliberate
+data migration; seeding does not delete old rows. Quiz seeding is skipped when
+its migration is absent, including after a downgrade to the initial schema.
+
+`GET /api/learning/quizzes/crypto-basics` exposes the seeded quiz's ordered
+questions and options without correct answers or explanations. Submit one option
+per question to `POST /api/learning/quizzes/{quizId}/submissions`; feedback includes
+the server-calculated correct-answer count, total questions, answer key and
+explanations. Missing, duplicate, null or invalid answers return validation errors.
+Guests can retry; saving progress is reserved for CG-018.
+
 CG-011 acceptance review:
 
 | Requirement | Evidence |
