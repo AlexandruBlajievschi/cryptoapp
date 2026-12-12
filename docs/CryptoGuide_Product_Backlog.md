@@ -288,8 +288,19 @@ Scope was adjusted to use the existing market endpoint instead of recreating a t
 
 **CG-010 — Search and sort the market list (S, S)**
 - AC: Search by coin name/symbol filters within the clearly defined loaded dataset.
-- AC: Sort by rank, price and 24h change works without mutating source data; reset works.
+- AC: Clicking any column heading (rank, name, symbol, price, 24h change, market cap) cycles ascending, descending, then default rank order without mutating source data. Name/symbol sort alphabetically. Reset preserves the search.
 - AC: Search with zero matches shows a useful empty state.
+
+**Status: Done. Developer confirmed manual search, column-sort/reset and no-match acceptance and requested commit/push on 12 December 2026.**
+
+- Developer-approved scope: sort through column headings with three-click reset. Removed the sort dropdown, Reset view button, dataset-help sentence and Showing X of Y text. The existing top-50 page introduction identifies the loaded market dataset.
+- Search matches loaded coin names/symbols case-insensitively with surrounding whitespace trimmed. Search and column sorting make no additional API requests.
+- All six headers support mouse and keyboard (Enter/Space), direction arrows, `aria-sort` and accessible next-action labels. Switching columns starts ascending. A third click restores default rank order while preserving the search. Names/symbols sort alphabetically; other columns numerically. Ties use rank/ID, and unavailable selected values sort last.
+- Filtering and `toSorted` derive new arrays without mutating cached coins. No matches has a dedicated helpful message and recovers when the search is cleared. Sort headers and the shared centered gray footer remain available. The message stays outside the horizontal scroll area for mobile readability. Empty provider results and service errors remain distinct.
+- Active search/sort survives manual refresh; updated snapshots recompute the view, and failed refreshes preserve the previous view and timestamps. Coin detail links still use IDs after filtering/sorting.
+- Final automated evidence: all 32 persistent Node tests pass, including sorting frozen source arrays and all six reset cycles. Headless Edge passed 196 fixture-based assertions at 1440px, 768px and 320px with no runtime errors/page overflow; desktop/mobile screenshots were visually inspected. TypeScript/production build, ESLint and Prettier pass. No backend changes were required.
+- Test setup finding: putting Node test imports inside the browser-only TypeScript source caused a build failure because Node types were excluded. Moving the tests to `frontend/tests/marketView.test.mjs` kept app types unchanged while testing the real pure helper through Node TypeScript stripping. Run `npm test` with Node.js 22.14+.
+- Manual acceptance steps and behavior are documented in `frontend/README.md`. Test debt: persistent browser regression coverage remains to be added; this ticket's browser verification scripts are temporary.
 
 ### Milestone C — Education (Sprint 2)
 

@@ -38,6 +38,7 @@ Run these from `frontend/`:
 | Command                | Purpose                                                                    |
 | ---------------------- | -------------------------------------------------------------------------- |
 | `npm run dev`          | Start the development server                                               |
+| `npm test`             | Run persistent market search/sort regression tests (Node.js 22.14+)        |
 | `npm run lint`         | Run ESLint                                                                 |
 | `npm run format`       | Format frontend source, configuration and documentation with Prettier      |
 | `npm run format:check` | Check formatting without changing files                                    |
@@ -104,6 +105,29 @@ Manual acceptance:
 
 Agent verification on 12 December 2026: 83 headless Edge assertions passed across 1440px and 320px widths using intercepted contract-shaped API responses. Coverage included row and keyboard navigation, direct reload, cache isolation/reuse, definitions, timestamps, loading, 404, invalid IDs without requests, 502/503/504, malformed JSON/payloads, mismatched response IDs, cancellation, retry recovery and failed-refresh data retention. No browser runtime errors occurred; desktop/mobile screenshots were visually inspected. These are temporary verification scripts; a persistent frontend regression suite remains test debt. The developer reviewed the screen and footer and requested commit/push after presentation changes. Developer confirmed manual real-backend normal/error acceptance on 12 December 2026; CG-009 is Done. Implementation is committed and pushed in `f147de8`.
 
+## Market search and sorting (CG-010)
+
+Dashboard searches and sorts the coins already returned by `GET /api/market/coins?limit=50` (no body or login). The page introduction identifies the top 50 market dataset; local controls do not make extra API calls.
+
+- Search coins matches any part of a name or symbol, ignoring case and surrounding whitespace. Clearing the input shows all loaded coins with the selected ordering.
+- Click any column heading to cycle through ascending, descending, then default rank order (smallest rank first). This works for rank, name, symbol, USD price, signed 24-hour change and USD market cap. Name/symbol use case-insensitive alphabetical ordering; the other columns sort numerically.
+- Each heading is a keyboard-accessible button: Enter and Space work like clicks. Arrows show the active sort direction, `aria-sort` reports the current ordering, and the button's accessible name describes its next action. Switching columns starts the new column ascending.
+- A third click restores default rank ordering while preserving the search. Per developer preference there is no sort dropdown, Reset view button, dataset-help text or Showing X of Y text. Numeric ties use ascending rank then ID for consistent ordering; unavailable selected metric values sort last.
+- No matches shows a useful message suggesting a different name/symbol or clearing the search. Sort headers and the shared footer remain available. The message sits outside the horizontal scroll region so it stays readable on mobile. Empty API datasets and initial service failures keep their existing separate states.
+- Refresh preserves the selected search and sort, then recomputes results from the new snapshot. Failed refreshes preserve the previous filtered/sorted results and snapshot timestamps. Local search/sort state resets on a full reload or when Dashboard unmounts.
+- `src/routes/dashboard/-marketView.ts` derives a new sorted array without modifying TanStack Query's cached array or coin objects. Quote freshness still describes the complete loaded snapshot.
+
+Manual acceptance:
+
+1. Open `/dashboard` with data loaded. Search for a loaded name and then its symbol using mixed case and surrounding spaces. Confirm the rows match; clearing the input restores the loaded dataset.
+2. Click each of the six column headings three times. Expect ascending, descending, then default rank order. Check alphabetical name/symbol ordering and numeric price/change/cap ordering. Switch columns and confirm the new column starts ascending.
+3. Combine a search with header sorting. The third click should restore default ordering while retaining the search. Search for `no-such-coin` to see the no-match message, then clear the input to recover. Repeat using Tab/Enter/Space and a 320px viewport, and open a filtered coin's detail link.
+4. In Network, verify that typing and clicking headers make no API requests. Refresh prices with a search/sort active; the selected view should remain and recompute from the latest snapshot. If refresh fails, the prior results and timestamps should remain.
+
+Run `npm test` from `frontend/` using Node.js 22.14+ to execute 32 persistent tests in `tests/marketView.test.mjs`. They use Node's built-in test runner and TypeScript stripping, with no added dependencies. The type-stripping experimental warning on Node 22.14 is expected. Tests cover case/whitespace/partial name and symbol matching, no matches, all 12 sort directions, six three-click reset cycles, column switching, frozen source data, combined filtering/sorting, ties, unavailable values, empty data and updated snapshots.
+
+Final agent verification on 12 December 2026: 196 headless Edge assertions passed at 1440px, 768px and 320px with controlled 50-coin fixtures. Coverage included all six header cycles, accessible ordering, Enter/Space activation, column switching, retained search on reset, removed controls/text, no matches versus empty API states, no requests for local controls, refresh/retry retention, filtered detail navigation and the shared footer. There was no page overflow or browser runtime error. Desktop/mobile screenshots were visually inspected. Production build/TypeScript, ESLint, formatting and all 32 persistent tests passed. Browser checks remain temporary scripts; persistent browser regression coverage remains test debt. Developer confirmed manual search, column-sort/reset and no-match acceptance and requested commit/push on 12 December 2026; CG-010 is Done.
+
 ## Formatting, linting and TypeScript
 
 Prettier is configured in `.prettierrc.json` to use single quotes, no semicolons and LF line endings. Run `npm run format` to format the frontend. Generated output, dependencies, local files and the npm lockfile are excluded in `.prettierignore`. `eslint-config-prettier` disables ESLint rules that conflict with Prettier.
@@ -144,7 +168,7 @@ TanStack Router handles navigation using file-based routes in `src/routes/`. Eac
 
 The optional React Refresh ESLint plugin is not installed. Vite React support still provides automatic development updates where supported; route edits can trigger a full-page reload, and manual reloads are always available. TypeScript, React Hooks, TanStack Router and TanStack Query lint rules remain enabled.
 
-No persistent automated frontend test suite is configured yet. CG-002 was verified with temporary headless Edge checks at desktop (1440px) and mobile (320px) widths: all seven links work by click and keyboard, deep-link refresh works, active links and keyboard focus are visible, and the navigation wraps without horizontal overflow. Skip-to-content and NotFound recovery were also checked. See the backlog for acceptance evidence.
+CG-010 adds persistent market search/sort unit tests through `npm test`; browser regression coverage is still based on temporary verification scripts. CG-002 was verified with temporary headless Edge checks at desktop (1440px) and mobile (320px) widths: all seven links work by click and keyboard, deep-link refresh works, active links and keyboard focus are visible, and the navigation wraps without horizontal overflow. Skip-to-content and NotFound recovery were also checked. See the backlog for acceptance evidence.
 
 Keep `node_modules/`, `dist/` and credentials out of Git. Frontend environment variables exposed through Vite's `VITE_` prefix are visible to browser users; never put provider keys or other secrets in them.
 

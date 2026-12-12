@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createLazyFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -8,6 +9,7 @@ import {
   Flex,
   Group,
   Loader,
+  TextInput,
   Paper,
   Stack,
   Text,
@@ -15,6 +17,9 @@ import {
 } from '@mantine/core'
 import { getMarketCoins } from '../../api/getMarketCoins'
 import { MarketTable } from './-MarketTable'
+import { MarketFooter } from '../../components/MarketFooter'
+import { cycleMarketSort, selectMarketCoins } from './-marketView'
+import type { MarketSort } from './-marketView'
 import {
   formatUtcTimestamp,
   oldestQuoteTimestamp,
@@ -23,6 +28,8 @@ import {
 export const Route = createLazyFileRoute('/dashboard')({ component: Dashboard })
 
 function Dashboard() {
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<MarketSort>(null)
   const {
     data: coins,
     dataUpdatedAt,
@@ -39,6 +46,7 @@ function Dashboard() {
     retry: false,
   })
   const oldestQuote = coins ? oldestQuoteTimestamp(coins) : null
+  const visibleCoins = selectMarketCoins(coins ?? [], search, sort)
 
   return (
     <Stack gap="lg" c="dark.8">
@@ -151,6 +159,16 @@ function Dashboard() {
               </Text>
             </Stack>
           </Group>
+          {coins.length > 0 && (
+            <TextInput
+              label="Search coins"
+              placeholder="Name or symbol"
+              value={search}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              mx="md"
+              mb="md"
+            />
+          )}
           <Divider />
           {isFetching && (
             <Text p="sm" bg="blue.0" c="blue.9" size="sm" role="status">
@@ -168,8 +186,27 @@ function Dashboard() {
               </Text>
             </Stack>
           ) : (
-            <MarketTable coins={coins} />
+            <MarketTable
+              coins={visibleCoins}
+              sort={sort}
+              onSort={(field) =>
+                setSort((current) => cycleMarketSort(current, field))
+              }
+            />
           )}
+          {coins.length > 0 && visibleCoins.length === 0 && (
+            <Stack gap="xs" p="xl" role="status">
+              <Title order={3} size="h4">
+                No coins match your search
+              </Title>
+              <Text c="dimmed">
+                Try another coin name or symbol, or clear the search to show all
+                loaded coins.
+              </Text>
+            </Stack>
+          )}
+          <Divider />
+          <MarketFooter />
         </Paper>
       )}
     </Stack>
