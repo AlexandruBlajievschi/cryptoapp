@@ -1,41 +1,52 @@
 import './App.css'
-import { Routes, Route, Link } from 'react-router'
-import Account from './pages/Account'
-import Dashboard from './pages/Dashboard'
-import Learn from './pages/Learn'
-import Portfolio from './pages/Portfolio'
-import Premium from './pages/Premium'
-import Watchlist from './pages/Watchlist'
-import NotFound from './pages/NotFound'
-import Home from './pages/Home'
-
+import { Link, Outlet } from '@tanstack/react-router'
 
 function App() {
   return (
     <>
-      <nav>
-        <Link to="/">Home</Link>
-        <Link to="/account">Account</Link>
-        <Link to="/dashboard">Dashboard</Link>
-        <Link to="/learn">Learn</Link>
-        <Link to="/portfolio">Portfolio</Link>
-        <Link to="/premium">Premium</Link>
-        <Link to="/watchlist">Watchlist</Link>
-      </nav>
-
-      <Routes>
-        <Route path='/' element={<Home />}></Route>
-        <Route path='/account' element={<Account />} />
-        <Route path='/dashboard' element={<Dashboard />} />
-        <Route path='/learn' element={<Learn />} />
-        <Route path='/portfolio' element={<Portfolio />} />
-        <Route path='/premium' element={<Premium />} />
-        <Route path='/watchlist' element={<Watchlist />} />
-        <Route path="*" element={<NotFound />} />
-
-      </Routes>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <header className="site-header">
+        <div className="app-container">
+          <p className="site-name">CryptoGuide</p>
+          <nav className="site-nav" aria-label="Main navigation">
+            <ul>
+              <li>
+                <Link to="/" activeOptions={{ exact: true }}>
+                  Home
+                </Link>
+              </li>
+              <li>
+                <Link to="/account">Account</Link>
+              </li>
+              <li>
+                <Link to="/dashboard">Dashboard</Link>
+              </li>
+              <li>
+                <Link to="/learn">Learn</Link>
+              </li>
+              <li>
+                <Link to="/portfolio">Portfolio</Link>
+              </li>
+              <li>
+                <Link to="/premium">Premium</Link>
+              </li>
+              <li>
+                <Link to="/watchlist">Watchlist</Link>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </header>
+      <main
+        id="main-content"
+        className="app-container page-content"
+        tabIndex={-1}
+      >
+        <Outlet />
+      </main>
     </>
-
   )
 }
 

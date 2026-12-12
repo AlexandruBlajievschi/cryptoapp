@@ -210,6 +210,14 @@ Each ticket below is scoped to a small, demonstrable slice. Every acceptance cri
 - AC: Vite + React + TypeScript strict mode starts locally and displays a CryptoGuide landing shell.
 - AC: Top navigation works at desktop and mobile widths; code is committed.
 
+**Status: Done. Implementation verified 12 December 2026.**
+
+- Vite + React landing shell uses application TypeScript strict mode and TanStack Router with seven lazy page routes.
+- Headless Microsoft Edge checks at 1440x900 and 320x740 verified all seven navigation links by click and Tab/Enter, direct URL refresh, a single correct active-page indicator, visible keyboard focus and no horizontal overflow. Navigation stays on one row at desktop width and wraps at mobile width.
+- Skip-to-content focus, unknown-URL NotFound rendering and navigation back Home passed at both widths; no browser runtime errors were observed. Desktop and mobile screenshots were visually inspected.
+- Validation: `npm run lint`, `npm run format:check` and `tsc -b` passed. No production bundle was generated for this verification.
+- Changes are included in the `feat(frontend): CG-002 complete responsive landing shell and routing` commit.
+
 **CG-003 — Connect frontend to backend (M, S)**
 - AC: React calls `/api/health` through a development proxy and renders backend status.
 - AC: Stopping backend shows a controlled error, not an infinite spinner or unexplained crash.
