@@ -1,31 +1,31 @@
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
+  Anchor,
   Badge,
   Divider,
   Table,
-  Text,
   Tooltip,
   VisuallyHidden,
 } from '@mantine/core'
-import type { MarketCoin } from './-market'
+import { MarketFooter } from '../../components/MarketFooter'
+import type { MarketCoin } from '../../types/market'
 import {
   formatFullPercentChange,
   formatMarketCapUsd,
   formatPercentChange,
   formatPriceUsd,
-} from './-marketFormat'
+} from '../../lib/marketFormat'
 
 export function MarketTable({ coins }: { coins: MarketCoin[] }) {
+  const navigate = useNavigate()
+
   return (
     <>
-      <Text size="xs" c="dimmed" p="sm" bg="gray.0" id="market-table-help">
-        On smaller screens, scroll the table sideways to see every metric.
-      </Text>
       <Table.ScrollContainer
         minWidth={720}
         type="native"
         role="region"
         aria-label="Market coins table"
-        aria-describedby="market-table-help"
         tabIndex={0}
       >
         <Table
@@ -33,16 +33,11 @@ export function MarketTable({ coins }: { coins: MarketCoin[] }) {
           horizontalSpacing="md"
           verticalSpacing="md"
           tabularNums
-          captionSide="top"
           styles={{
             th: { whiteSpace: 'nowrap' },
             td: { whiteSpace: 'nowrap' },
           }}
         >
-          <Table.Caption c="dimmed" ta="left" px="md" py="xs">
-            Top {coins.length} cryptocurrencies by market rank. All monetary
-            values are in US dollars.
-          </Table.Caption>
           <Table.Thead bg="gray.0" c="dimmed">
             <Table.Tr>
               <Table.Th scope="col">Rank</Table.Th>
@@ -61,10 +56,45 @@ export function MarketTable({ coins }: { coins: MarketCoin[] }) {
           </Table.Thead>
           <Table.Tbody>
             {coins.map((coin) => (
-              <Table.Tr key={coin.id}>
+              <Table.Tr
+                key={coin.id}
+                style={{ cursor: 'pointer' }}
+                onClick={(event) => {
+                  const interactive =
+                    event.target instanceof Element
+                      ? event.target.closest('a, button, [tabindex]')
+                      : null
+                  if (interactive && event.currentTarget.contains(interactive))
+                    return
+                  if (
+                    event.button !== 0 ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    window.getSelection()?.toString()
+                  )
+                    return
+                  void navigate({
+                    to: '/coins/$id',
+                    params: { id: String(coin.id) },
+                  })
+                }}
+              >
                 <Table.Td c="dimmed">{coin.rank}</Table.Td>
                 <Table.Th scope="row" fw={600}>
-                  {coin.name}
+                  <Anchor
+                    renderRoot={(props) => (
+                      <Link
+                        {...props}
+                        to="/coins/$id"
+                        params={{ id: String(coin.id) }}
+                      />
+                    )}
+                    fw={600}
+                  >
+                    {coin.name}
+                  </Anchor>
                 </Table.Th>
                 <Table.Td>
                   <Badge color="gray" variant="light" radius="sm">
@@ -116,16 +146,7 @@ export function MarketTable({ coins }: { coins: MarketCoin[] }) {
         </Table>
       </Table.ScrollContainer>
       <Divider />
-      <Text size="xs" c="dimmed" p="md">
-        <Text component="span" fw={600}>
-          24h change
-        </Text>{' '}
-        is the price movement over the last day.{' '}
-        <Text component="span" fw={600}>
-          Market cap
-        </Text>{' '}
-        is the coin price multiplied by its circulating supply.
-      </Text>
+      <MarketFooter />
     </>
   )
 }

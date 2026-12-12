@@ -1,4 +1,4 @@
-import type { MarketCoin } from './-market'
+import type { MarketCoin } from '../types/market'
 
 const priceFormat = new Intl.NumberFormat('en-US', {
   style: 'currency',

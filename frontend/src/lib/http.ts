@@ -1,3 +1,13 @@
+export class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`Request failed (HTTP ${status}).`)
+    this.name = 'HttpError'
+    this.status = status
+  }
+}
+
 async function requestJson<T>(
   url: string,
   method: string,
@@ -18,7 +28,7 @@ async function requestJson<T>(
   })
 
   if (!response.ok) {
-    throw new Error(`Request failed (HTTP ${response.status}).`)
+    throw new HttpError(response.status)
   }
 
   const text = await response.text()

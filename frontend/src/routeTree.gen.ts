@@ -19,6 +19,7 @@ const LearnLazyRouteImport = createFileRoute('/learn')()
 const PortfolioLazyRouteImport = createFileRoute('/portfolio')()
 const PremiumLazyRouteImport = createFileRoute('/premium')()
 const WatchlistLazyRouteImport = createFileRoute('/watchlist')()
+const CoinsIdRouteLazyRouteImport = createFileRoute('/coins/$id')()
 
 const IndexLazyRoute = IndexLazyRouteImport.update({
   id: '/',
@@ -57,6 +58,13 @@ const WatchlistLazyRoute = WatchlistLazyRouteImport.update({
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/watchlist.lazy').then((d) => d.Route))
+const CoinsIdRouteLazyRoute = CoinsIdRouteLazyRouteImport.update({
+  id: '/coins/$id',
+  path: '/coins/$id',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() =>
+  import('./routes/coins/$id/route.lazy').then((d) => d.Route),
+)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexLazyRoute
@@ -66,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/watchlist': typeof WatchlistLazyRoute
+  '/coins/$id': typeof CoinsIdRouteLazyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexLazyRoute
@@ -75,6 +84,7 @@ export interface FileRoutesByTo {
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/watchlist': typeof WatchlistLazyRoute
+  '/coins/$id': typeof CoinsIdRouteLazyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,6 +95,7 @@ export interface FileRoutesById {
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/watchlist': typeof WatchlistLazyRoute
+  '/coins/$id': typeof CoinsIdRouteLazyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/portfolio'
     | '/premium'
     | '/watchlist'
+    | '/coins/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -105,6 +117,7 @@ export interface FileRouteTypes {
     | '/portfolio'
     | '/premium'
     | '/watchlist'
+    | '/coins/$id'
   id:
     | '__root__'
     | '/'
@@ -114,6 +127,7 @@ export interface FileRouteTypes {
     | '/portfolio'
     | '/premium'
     | '/watchlist'
+    | '/coins/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -124,6 +138,7 @@ export interface RootRouteChildren {
   PortfolioLazyRoute: typeof PortfolioLazyRoute
   PremiumLazyRoute: typeof PremiumLazyRoute
   WatchlistLazyRoute: typeof WatchlistLazyRoute
+  CoinsIdRouteLazyRoute: typeof CoinsIdRouteLazyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -177,6 +192,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchlistLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coins/$id': {
+      id: '/coins/$id'
+      path: '/coins/$id'
+      fullPath: '/coins/$id'
+      preLoaderRoute: typeof CoinsIdRouteLazyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -188,6 +210,7 @@ const rootRouteChildren: RootRouteChildren = {
   PortfolioLazyRoute: PortfolioLazyRoute,
   PremiumLazyRoute: PremiumLazyRoute,
   WatchlistLazyRoute: WatchlistLazyRoute,
+  CoinsIdRouteLazyRoute: CoinsIdRouteLazyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

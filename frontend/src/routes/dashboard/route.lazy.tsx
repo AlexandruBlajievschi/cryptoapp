@@ -2,7 +2,6 @@ import { createLazyFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
-  Anchor,
   Badge,
   Button,
   Divider,
@@ -16,7 +15,10 @@ import {
 } from '@mantine/core'
 import { getMarketCoins } from '../../api/getMarketCoins'
 import { MarketTable } from './-MarketTable'
-import { formatUtcTimestamp, oldestQuoteTimestamp } from './-marketFormat'
+import {
+  formatUtcTimestamp,
+  oldestQuoteTimestamp,
+} from '../../lib/marketFormat'
 
 export const Route = createLazyFileRoute('/dashboard')({ component: Dashboard })
 
@@ -69,25 +71,6 @@ function Dashboard() {
           Refresh prices
         </Button>
       </Flex>
-      <Paper withBorder radius="md" p="md" bg="gray.0">
-        <Text size="sm">
-          Source:{' '}
-          <Anchor
-            href="https://coinmarketcap.com/"
-            target="_blank"
-            rel="noreferrer"
-            fw={600}
-          >
-            CoinMarketCap
-          </Anchor>{' '}
-          <Text component="span" c="dimmed">
-            · USD quotes
-          </Text>
-        </Text>
-        <Text size="sm" c="dimmed" mt={4}>
-          For learning and exploration. No real trades are placed here.
-        </Text>
-      </Paper>
       {isPending && (
         <Paper withBorder radius="md" p="xl" role="status">
           <Group gap="sm" mb="xs">
