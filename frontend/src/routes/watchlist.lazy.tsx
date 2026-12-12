@@ -1,6 +1,9 @@
 import { createLazyFileRoute } from '@tanstack/react-router'
-import Watchlist from '../pages/Watchlist'
 
 export const Route = createLazyFileRoute('/watchlist')({
   component: Watchlist,
 })
+
+function Watchlist() {
+  return <h1>Welcome to your watchlist!</h1>
+}

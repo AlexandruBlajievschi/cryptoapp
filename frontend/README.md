@@ -78,7 +78,6 @@ ESLint is configured in `eslint.config.js` for TypeScript and TSX files. It incl
 
 - Recommended JavaScript and TypeScript rules.
 - React Hooks rules.
-- React Refresh rules for Vite development.
 - TanStack Router React recommended rules for route option ordering and focused router state subscriptions.
 - TanStack Query recommended rules for query keys, stable query clients and other query usage patterns.
 
@@ -107,7 +106,9 @@ Application TypeScript strict mode is enabled in `tsconfig.app.json`.
 | `tsconfig.node.json` | TypeScript settings for Vite tooling               |
 | `eslint.config.js`   | ESLint rules                                       |
 
-TanStack Router handles navigation using file-based routes in `src/routes/`. Each page has a `.lazy.tsx` route file that imports its component from `src/pages/`. The shared navigation and outlet are in `App.tsx`, mounted by `src/routes/__root.tsx`; unknown URLs display the lazy-loaded NotFound page. The Vite plugin generates `src/routeTree.gen.ts` when starting the dev server or bundling. Keep this generated file committed for TypeScript checks on fresh checkouts; do not edit it manually. It is excluded from ESLint and Prettier.
+TanStack Router handles navigation using file-based routes in `src/routes/`. Each page component is defined directly in its `.lazy.tsx` route file; there is no separate `pages` folder. The shared navigation and outlet are in `App.tsx`, mounted by `src/routes/__root.tsx`; unknown URLs display the NotFound component defined in the root route. The Vite plugin generates `src/routeTree.gen.ts` when starting the dev server or bundling. Keep this generated file committed for TypeScript checks on fresh checkouts; do not edit it manually. It is excluded from ESLint and Prettier.
+
+The optional React Refresh ESLint plugin is not installed. Vite React support still provides automatic development updates where supported; route edits can trigger a full-page reload, and manual reloads are always available. TypeScript, React Hooks, TanStack Router and TanStack Query lint rules remain enabled.
 
 No persistent automated frontend test suite is configured yet. CG-002 was verified with temporary headless Edge checks at desktop (1440px) and mobile (320px) widths: all seven links work by click and keyboard, deep-link refresh works, active links and keyboard focus are visible, and the navigation wraps without horizontal overflow. Skip-to-content and NotFound recovery were also checked. See the backlog for acceptance evidence.
 

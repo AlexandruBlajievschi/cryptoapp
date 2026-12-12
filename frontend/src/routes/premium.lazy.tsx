@@ -1,6 +1,9 @@
 import { createLazyFileRoute } from '@tanstack/react-router'
-import Premium from '../pages/Premium'
 
 export const Route = createLazyFileRoute('/premium')({
   component: Premium,
 })
+
+function Premium() {
+  return <h1>Welcome to the premium features!</h1>
+}

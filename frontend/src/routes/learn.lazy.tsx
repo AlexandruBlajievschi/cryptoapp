@@ -1,6 +1,9 @@
 import { createLazyFileRoute } from '@tanstack/react-router'
-import Learn from '../pages/Learn'
 
 export const Route = createLazyFileRoute('/learn')({
   component: Learn,
 })
+
+function Learn() {
+  return <h1>Welcome to the learning page!</h1>
+}
