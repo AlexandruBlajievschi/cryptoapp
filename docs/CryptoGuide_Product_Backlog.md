@@ -274,13 +274,13 @@ Scope was adjusted to use the existing market endpoint instead of recreating a t
 - AC: Unknown coin shows a clear not-found UI and back navigation.
 - AC: Key metrics have novice-friendly definitions/tooltips.
 
-**Status: Review. Implementation verified and developer requested commit/push after UI review on 12 December 2026. Explicit confirmation of manual real-backend normal/error acceptance remains pending.**
+**Status: Done. Developer confirmed manual real-backend normal/error acceptance on 12 December 2026. Implementation committed and pushed in `f147de8`.**
 
 - Dashboard row clicks and keyboard-accessible coin-name links navigate to `/coins/{id}` using the coin ID, including IDs whose rank differs. The generated TanStack route supports direct visits and reloads.
 - Details load from the existing CryptoGuide backend endpoint through a dedicated API file and per-coin TanStack Query cache. Shared market contracts and formatting now live outside the Dashboard route. No backend changes were required.
 - Responsive Mantine metric cards display price, 24h change, market cap, 24h volume and rank with visible beginner definitions. Source, provider quote time, client retrieval time and Back to market remain available.
 - HTTP 404 has a dedicated not-found screen. Invalid route IDs are rejected without requests; service failures, malformed responses, cancellation and retry are handled. Failed refreshes preserve the last successful snapshot and its timestamps.
-- Agent browser verification: 83 assertions passed across 1440px and 320px with controlled API fixtures, covering navigation, direct reload, cache reuse, normal/loading/not-found/invalid/error paths, retry and failed-refresh retention. No browser runtime errors occurred; both screenshots were visually inspected. Real-backend developer acceptance remains pending.
+- Agent browser verification: 83 assertions passed across 1440px and 320px with controlled API fixtures, covering navigation, direct reload, cache reuse, normal/loading/not-found/invalid/error paths, retry and failed-refresh retention. No browser runtime errors occurred; both screenshots were visually inspected. Developer subsequently confirmed manual real-backend normal/error acceptance.
 - Final UI review: added a back-arrow icon, removed the redundant detail eyebrow/table caption/scroll instruction, and moved source and learning notes into a single centered gray table footer beside the metric definitions. Browser checks confirmed each note appears once below the table at 1440px and 320px with no horizontal page overflow. The developer reviewed the displayed UI and requested commit/push.
 - Final consistency fix: both Dashboard and coin detail use a shared `MarketFooter` component with matching centered gray typography, spacing, definitions, source link and learning note. Coin timestamps remain centered in the detail footer.
 - Debugging finding: the initial row handler matched the surrounding scroll region's tabindex and suppressed navigation. Restricting the interactive-element guard to descendants of the clicked row fixed it; the row-click browser assertion passed afterward.
