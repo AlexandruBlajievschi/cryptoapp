@@ -219,9 +219,20 @@ Each ticket below is scoped to a small, demonstrable slice. Every acceptance cri
 - Changes are included in the `feat(frontend): CG-002 complete responsive landing shell and routing` commit.
 
 **CG-003 — Connect frontend to backend (M, S)**
-- AC: React calls `/api/health` through a development proxy and renders backend status.
-- AC: Stopping backend shows a controlled error, not an infinite spinner or unexplained crash.
+- AC: React calls `/api/market/coins?limit=50` through the Vite development proxy and renders a basic coin list on Dashboard. TanStack Query caches results; each API request lives in its own file under `frontend/src/api/`.
+- AC: Loading, empty results and failures have distinct plain UI states. An unavailable backend shows a controlled error and a retry action, not an infinite spinner or unexplained crash.
 - AC: Request and response can be inspected using browser DevTools and Postman.
+
+**Status: Done. Developer confirmed browser, Postman and backend stop/restart/retry acceptance on 12 December 2026.**
+
+Scope was adjusted to use the existing market endpoint instead of recreating a temporary health endpoint. TanStack Query supplies a shared in-memory cache; the API request lives in `frontend/src/api/getMarketCoins.ts`. Dashboard remains unstyled for this ticket; the market table and presentation belong to CG-008.
+
+- Real backend: headless Edge requested `/api/market/coins?page=1&limit=50` through Vite, received HTTP 200 and rendered all 50 coins.
+- Temporary local API: browser checks verified loading, empty data, HTTP failure, malformed JSON/response envelope, 15-second timeout, manual retry recovery and a stopped backend. Navigating away and back reused fresh data without another request; no browser runtime errors occurred.
+- ESLint (including Query recommended rules), Prettier and TypeScript checks passed. No production bundle was generated. DevTools and Postman inspection steps are documented in `frontend/README.md`.
+- Developer confirmed manual browser and Postman checks and backend stop/restart/retry recovery. Strict Mode explains the initial cancelled development request; Vite ECONNREFUSED identifies the stopped backend. Focus and reconnect refreshes are disabled; browser checks verified no idle/focus/reconnect requests and preserved manual retry and stale-navigation refresh.
+- Types live in `src/types/market.ts`; `getMarketCoins` always requests the first 50 coins. Shared HTTP helper checks covered all five methods, JSON bodies, empty/204 responses, HTTP errors, malformed JSON, cancellation and timeout without real API mutations.
+- Test debt: browser and HTTP-helper checks were temporary verification scripts; a persistent frontend regression suite remains to be added when frontend test tooling is introduced.
 
 **CG-004 — Set up tests, secrets and development instructions (M, S)**
 - AC: Backend test project runs with `dotnet test`; one genuine assertion passes.

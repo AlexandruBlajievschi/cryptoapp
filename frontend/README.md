@@ -2,7 +2,7 @@
 
 React and TypeScript frontend built with Vite. CryptoGuide is an educational cryptocurrency app with a simulated portfolio; it does not execute real trades.
 
-CG-002 provides a CryptoGuide landing shell and responsive top navigation. Feature pages currently contain placeholders. Backend integration belongs to CG-003; the backend is not required to run this frontend yet.
+CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashboard now connects to the market API for CG-003; the remaining feature pages contain placeholders. The backend is required for Dashboard market data.
 
 ## Prerequisites
 
@@ -53,6 +53,23 @@ npm run preview
 
 Use the URL printed by the preview server. Preview is for local verification, not production hosting.
 
+## Dashboard API connection (CG-003)
+
+Start PostgreSQL, the backend and frontend with `make up` from the repository root, then open `/dashboard` using the frontend URL printed by Vite. Restart an already-running Vite server after pulling proxy configuration changes.
+
+- Vite forwards `/api` requests to `http://localhost:5123`. The browser requests `/api/market/coins?limit=50`; provider requests remain in the backend.
+- `src/api/getMarketCoins.ts` requests the first 50 coins and unwraps the backend's `{ data: [...] }` response. Coin and response types live in `src/types/market.ts`. Shared JSON HTTP helpers (`getJson`, `postJson`, `putJson`, `patchJson`, `deleteJson`), status checks, timeout and cancellation live in `src/lib/http.ts`. POST/PUT/PATCH serialize an optional JSON body and set Content-Type only when a body is provided. Successful empty responses (including HTTP 204) return `undefined`; mutation helpers default to a `void` response type. Specify the response type when an endpoint returns JSON. Keep each future API call in its own file in `src/api/` for now.
+- A single `QueryClient` is provided in `src/main.tsx`. Dashboard uses TanStack Query with a fixed market-coins query key, a 60-second fresh-data window and a 15-second request timeout. Automatic retries, window-focus refreshes and reconnect refreshes are disabled for this request; errors offer a manual retry. There is no polling interval. Returning to Dashboard after the cached data becomes stale can still refresh it.
+- Dashboard URL search parameters do not control this request. Infinite scrolling is deferred; the current request always loads the first 50 coins.
+- Navigating away and back within the freshness window reuses cached coins without another request. The cache is in memory and resets on page reload; it does not replace backend provider caching.
+- Dashboard currently renders a plain list of coin names and symbols, with loading, empty and error states. The styled table, price formatting and source/freshness display belong to CG-008.
+
+To inspect the connection, open browser DevTools, select Network, reload Dashboard and inspect the market-coins request: HTTP 200 with a `data` array. The existing `docs/api/CryptoGuide.postman_collection.json` and `docs/api/Market.http` can inspect the same backend endpoint directly at `http://localhost:5123`.
+
+To check failure behavior, stop the backend and reload Dashboard to clear the in-memory cache. A controlled error and a Try again button should appear. Restart the backend and select Try again to recover.
+
+Verification: headless Edge rendered 50 coins from the real backend through Vite. Temporary local API checks covered loading, cached navigation without another request, empty results, HTTP errors, malformed responses, timeout, manual retry and stopped-backend behavior without interrupting the real backend. No browser runtime errors occurred.
+
 ## Formatting, linting and TypeScript
 
 Prettier is configured in `.prettierrc.json` to use single quotes, no semicolons and LF line endings. Run `npm run format` to format the frontend. Generated output, dependencies, local files and the npm lockfile are excluded in `.prettierignore`. `eslint-config-prettier` disables ESLint rules that conflict with Prettier.
@@ -63,6 +80,7 @@ ESLint is configured in `eslint.config.js` for TypeScript and TSX files. It incl
 - React Hooks rules.
 - React Refresh rules for Vite development.
 - TanStack Router React recommended rules for route option ordering and focused router state subscriptions.
+- TanStack Query recommended rules for query keys, stable query clients and other query usage patterns.
 
 `dist/` is excluded from linting. ESLint checks coding patterns; TypeScript checks types. Run formatting, lint and type checks before committing:
 

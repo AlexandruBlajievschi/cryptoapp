@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import query from '@tanstack/eslint-plugin-query'
 import router from '@tanstack/eslint-plugin-router'
 import prettier from 'eslint-config-prettier/flat'
 import globals from 'globals'
@@ -14,6 +15,7 @@ export default defineConfig([
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
+      query.configs['flat/recommended'],
       router.configs['flat/react-recommended'],
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
