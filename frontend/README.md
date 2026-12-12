@@ -2,7 +2,7 @@
 
 React and TypeScript frontend built with Vite. CryptoGuide is an educational cryptocurrency app with a simulated portfolio; it does not execute real trades.
 
-CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashboard now connects to the market API for CG-003; the remaining feature pages contain placeholders. The backend is required for Dashboard market data.
+CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashboard connects to the market API through CG-003 and now includes the CG-008 market table; the remaining feature pages contain placeholders. The backend is required for Dashboard market data.
 
 ## Prerequisites
 
@@ -58,17 +58,31 @@ Use the URL printed by the preview server. Preview is for local verification, no
 Start PostgreSQL, the backend and frontend with `make up` from the repository root, then open `/dashboard` using the frontend URL printed by Vite. Restart an already-running Vite server after pulling proxy configuration changes.
 
 - Vite forwards `/api` requests to `http://localhost:5123`. The browser requests `/api/market/coins?limit=50`; provider requests remain in the backend.
-- `src/api/getMarketCoins.ts` requests the first 50 coins and unwraps the backend's `{ data: [...] }` response. Coin and response types live in `src/types/market.ts`. Shared JSON HTTP helpers (`getJson`, `postJson`, `putJson`, `patchJson`, `deleteJson`), status checks, timeout and cancellation live in `src/lib/http.ts`. POST/PUT/PATCH serialize an optional JSON body and set Content-Type only when a body is provided. Successful empty responses (including HTTP 204) return `undefined`; mutation helpers default to a `void` response type. Specify the response type when an endpoint returns JSON. Keep each future API call in its own file in `src/api/` for now.
+- `src/api/getMarketCoins.ts` requests the first 50 coins and unwraps the backend's `{ data: [...] }` response. Coin and response types live in `src/routes/dashboard/-market.ts`. Shared JSON HTTP helpers (`getJson`, `postJson`, `putJson`, `patchJson`, `deleteJson`), status checks, timeout and cancellation live in `src/lib/http.ts`. POST/PUT/PATCH serialize an optional JSON body and set Content-Type only when a body is provided. Successful empty responses (including HTTP 204) return `undefined`; mutation helpers default to a `void` response type. Specify the response type when an endpoint returns JSON. Keep each future API call in its own file in `src/api/` for now.
 - A single `QueryClient` is provided in `src/main.tsx`. Dashboard uses TanStack Query with a fixed market-coins query key, a 60-second fresh-data window and a 15-second request timeout. Automatic retries, window-focus refreshes and reconnect refreshes are disabled for this request; errors offer a manual retry. There is no polling interval. Returning to Dashboard after the cached data becomes stale can still refresh it.
 - Dashboard URL search parameters do not control this request. Infinite scrolling is deferred; the current request always loads the first 50 coins.
 - Navigating away and back within the freshness window reuses cached coins without another request. The cache is in memory and resets on page reload; it does not replace backend provider caching.
-- Dashboard currently renders a plain list of coin names and symbols, with loading, empty and error states. The styled table, price formatting and source/freshness display belong to CG-008.
+- Dashboard uses the CG-008 market table described below, with loading, empty and error states.
 
 To inspect the connection, open browser DevTools, select Network, reload Dashboard and inspect the market-coins request: HTTP 200 with a `data` array. The existing `docs/api/CryptoGuide.postman_collection.json` and `docs/api/Market.http` can inspect the same backend endpoint directly at `http://localhost:5123`.
 
 To check failure behavior, stop the backend and reload Dashboard to clear the in-memory cache. A controlled error and a Try again button should appear. Restart the backend and select Try again to recover.
 
 Verification: headless Edge rendered 50 coins from the real backend through Vite. Temporary local API checks covered loading, cached navigation without another request, empty results, HTTP errors, malformed responses, timeout, manual retry and stopped-backend behavior without interrupting the real backend. No browser runtime errors occurred.
+
+## Market dashboard UI (CG-008)
+
+Dashboard-specific code lives in `src/routes/dashboard/`: `route.lazy.tsx` defines `/dashboard` and its query/page states, `-MarketTable.tsx` renders the table, `-marketFormat.ts` handles display formatting, `-market.ts` defines coin and API response types, and the table declares its small props shape inline. Mantine components and theme/style props provide the Dashboard presentation; there is no Dashboard CSS file. The `-` prefix excludes helper files from TanStack route generation. Market types remain local to Dashboard in `-market.ts`; the API request remains in `src/api/getMarketCoins.ts`.
+
+- The first 50 coins show rank, name, symbol, USD price, signed 24-hour change and USD market cap. Small prices retain up to eight decimal places; smaller positive values display `<$0.00000001` instead of zero. Market caps use whole dollars. Invalid numeric values display Unavailable.
+- Percentage badges use a fixed 104x24 size. Changes of at least 1,000% use compact labels such as +1.5k%; hover or keyboard focus reveals the full percentage, which is also available to screen readers. Positive/negative badges use pale backgrounds with dark text, and failure panels use a pale background with a contrasting blue retry button.
+- CoinMarketCap is identified as the data source. Oldest quote is the earliest provider `lastUpdatedUtc` in the displayed list; Retrieved is when the client received the snapshot. Both use UTC. Missing or invalid quote timestamps display Unavailable.
+- On narrow screens the table scrolls horizontally within its own focusable region. Tab to it and use the arrow keys to reach the remaining columns; the page itself stays within the viewport.
+- Refresh prices requests a new snapshot manually. A failed refresh preserves the existing rows and timestamps and displays a warning with Try again. Initial loading, initial failure and empty results have separate UI states.
+
+For acceptance, open `/dashboard`, inspect all six columns on desktop and at 320px width, scroll the table with touch/keyboard, and verify signed changes, small prices, source and timestamps. Stop the backend and use Refresh prices to see the saved-data warning; reload to see the initial error; restart the backend and use Try again to recover.
+
+The current Mantine preview was checked with 50 contract-shaped fixture coins at 1440, 768, 375 and 320px widths, including loading/empty/error/retry and failed-refresh data retention. Sixteen focused assertions covered formatting and quote timestamps. Desktop and mobile screenshots were inspected. The live backend returned HTTP 503 during the final check, and the controlled initial error rendered correctly; the developer reviewed the Dashboard UI and approved commit/push after the presentation fixes. Final table regression checks used fixture data at desktop, tablet and mobile widths. These checks are temporary scripts; a persistent frontend regression suite remains test debt.
 
 ## Formatting, linting and TypeScript
 

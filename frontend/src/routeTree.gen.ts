@@ -14,7 +14,7 @@ import { Route as rootRouteImport } from './routes/__root'
 
 const IndexLazyRouteImport = createFileRoute('/')()
 const AccountLazyRouteImport = createFileRoute('/account')()
-const DashboardLazyRouteImport = createFileRoute('/dashboard')()
+const DashboardRouteLazyRouteImport = createFileRoute('/dashboard')()
 const LearnLazyRouteImport = createFileRoute('/learn')()
 const PortfolioLazyRouteImport = createFileRoute('/portfolio')()
 const PremiumLazyRouteImport = createFileRoute('/premium')()
@@ -30,11 +30,13 @@ const AccountLazyRoute = AccountLazyRouteImport.update({
   path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/account.lazy').then((d) => d.Route))
-const DashboardLazyRoute = DashboardLazyRouteImport.update({
+const DashboardRouteLazyRoute = DashboardRouteLazyRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/dashboard.lazy').then((d) => d.Route))
+} as any).lazy(() =>
+  import('./routes/dashboard/route.lazy').then((d) => d.Route),
+)
 const LearnLazyRoute = LearnLazyRouteImport.update({
   id: '/learn',
   path: '/learn',
@@ -58,8 +60,8 @@ const WatchlistLazyRoute = WatchlistLazyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexLazyRoute
+  '/dashboard': typeof DashboardRouteLazyRoute
   '/account': typeof AccountLazyRoute
-  '/dashboard': typeof DashboardLazyRoute
   '/learn': typeof LearnLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
@@ -67,8 +69,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexLazyRoute
+  '/dashboard': typeof DashboardRouteLazyRoute
   '/account': typeof AccountLazyRoute
-  '/dashboard': typeof DashboardLazyRoute
   '/learn': typeof LearnLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
@@ -77,8 +79,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexLazyRoute
+  '/dashboard': typeof DashboardRouteLazyRoute
   '/account': typeof AccountLazyRoute
-  '/dashboard': typeof DashboardLazyRoute
   '/learn': typeof LearnLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
@@ -88,8 +90,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/account'
     | '/dashboard'
+    | '/account'
     | '/learn'
     | '/portfolio'
     | '/premium'
@@ -97,8 +99,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/account'
     | '/dashboard'
+    | '/account'
     | '/learn'
     | '/portfolio'
     | '/premium'
@@ -106,8 +108,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/account'
     | '/dashboard'
+    | '/account'
     | '/learn'
     | '/portfolio'
     | '/premium'
@@ -116,8 +118,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexLazyRoute: typeof IndexLazyRoute
+  DashboardRouteLazyRoute: typeof DashboardRouteLazyRoute
   AccountLazyRoute: typeof AccountLazyRoute
-  DashboardLazyRoute: typeof DashboardLazyRoute
   LearnLazyRoute: typeof LearnLazyRoute
   PortfolioLazyRoute: typeof PortfolioLazyRoute
   PremiumLazyRoute: typeof PremiumLazyRoute
@@ -144,7 +146,7 @@ declare module '@tanstack/react-router' {
       id: '/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardLazyRouteImport
+      preLoaderRoute: typeof DashboardRouteLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/learn': {
@@ -180,8 +182,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexLazyRoute: IndexLazyRoute,
+  DashboardRouteLazyRoute: DashboardRouteLazyRoute,
   AccountLazyRoute: AccountLazyRoute,
-  DashboardLazyRoute: DashboardLazyRoute,
   LearnLazyRoute: LearnLazyRoute,
   PortfolioLazyRoute: PortfolioLazyRoute,
   PremiumLazyRoute: PremiumLazyRoute,

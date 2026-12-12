@@ -1,5 +1,8 @@
 import { getJson } from '../lib/http'
-import type { MarketCoin, MarketCoinsResponse } from '../types/market'
+import type {
+  MarketCoin,
+  MarketCoinsResponse,
+} from '../routes/dashboard/-market'
 
 export async function getMarketCoins(
   signal?: AbortSignal,

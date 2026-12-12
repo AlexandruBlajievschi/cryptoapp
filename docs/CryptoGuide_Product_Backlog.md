@@ -259,6 +259,16 @@ Scope was adjusted to use the existing market endpoint instead of recreating a t
 - AC: Top 50 coins show rank/name/symbol/price/change/market cap in a responsive table.
 - AC: Loading, failure and empty states are distinct; prices formatted consistently; data freshness/source visible.
 
+**Status: Done. Criteria reviewed and developer requested commit/push following Dashboard UI review on 12 December 2026.**
+
+- Mantine presentation uses Table.ScrollContainer, Table, Badge, Paper, layout components, Alert, Loader and Button; Dashboard CSS is removed. Developer keeps the CSS fallback. Dashboard-specific coin/response types live in `src/routes/dashboard/-market.ts`; the separate props file is removed.
+- Six-column market table renders 50 fixture coins at 1440, 768, 375 and 320px widths with no page overflow. The table scrolls horizontally by keyboard at narrow widths. Source and oldest provider quote/client retrieval timestamps are visible.
+- Sixteen formatting assertions cover USD prices, small/zero/unavailable values, market caps, signed percentage changes and oldest quote selection. Positive/negative changes include signs and color.
+- Browser checks cover loading, empty results, initial failure and retry recovery; failed refreshes preserve the previous rows and timestamps. Desktop/mobile screenshots were visually inspected; no browser runtime errors occurred.
+- The developer reviewed the displayed Dashboard and 503 UI and requested improvements to error colors, percentage visibility and badge sizing. Final badges are fixed at 104x24 with compact labels and full values available by hover, keyboard focus and screen reader. A prior live request returned HTTP 503 and rendered the controlled error; final table regression checks used 50 fixture coins. No backend changes were made.
+- Final regression after type colocation passed at 1440, 768 and 320px: 50 rows, six columns, formatting, fixed badges, source/timestamps, direct reload, no page overflow and keyboard table scrolling; loading, empty, initial failure/retry and failed-refresh data/timestamp retention also passed. TanStack generated exactly seven routes and excluded helper/type files.
+- ESLint, Prettier and TypeScript checks passed. No production bundle was generated. Test debt: verification scripts were temporary; a persistent frontend regression suite remains to be added with frontend test tooling.
+
 **CG-009 — Build coin detail screen (M, S)**
 - AC: Clicking a dashboard row navigates to `/coins/:id`; details load from CryptoGuide backend.
 - AC: Unknown coin shows a clear not-found UI and back navigation.
