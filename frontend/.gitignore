@@ -25,3 +25,7 @@ dist-ssr
 
 # TanStack Router generation cache
 .tanstack/
+
+# Browser test artifacts
+playwright-report/
+test-results/

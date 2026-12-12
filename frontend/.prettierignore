@@ -5,3 +5,7 @@ coverage/
 package-lock.json
 *.local
 src/routeTree.gen.ts
+
+test-results/
+
+playwright-report/

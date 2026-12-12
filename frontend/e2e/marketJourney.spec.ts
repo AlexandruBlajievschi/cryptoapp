@@ -1,0 +1,159 @@
+import { bitcoin } from '../tests/support/coins'
+import { expect, it } from './support/browserTest'
+import { arrangeMarketApi } from './support/marketApi'
+
+it.beforeEach(async ({ page }) => {
+  await arrangeMarketApi(page)
+})
+
+it('a dashboard row opens the correct coin and returns to the market', async ({
+  page,
+}) => {
+  // Arrange
+  await page.goto('/dashboard')
+  const coin = page.getByRole('link', { name: 'Litecoin', exact: true })
+  await expect(coin).toBeVisible()
+  // Act
+  await page
+    .getByRole('row')
+    .filter({ has: coin })
+    .getByRole('cell')
+    .first()
+    .click()
+  // Assert
+  await expect(page).toHaveURL(/\/coins\/2$/)
+  await expect(
+    page.getByRole('heading', { name: 'Litecoin', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Back to market' }).click()
+  await expect(
+    page.getByRole('link', { name: 'Bitcoin', exact: true }),
+  ).toBeVisible()
+})
+
+it('a direct coin URL survives a browser reload', async ({ page }) => {
+  // Arrange
+  await page.goto('/coins/1')
+  await expect(
+    page.getByRole('heading', { name: 'Bitcoin', exact: true }),
+  ).toBeVisible()
+  // Act
+  await page.reload()
+  // Assert
+  await expect(
+    page.getByRole('heading', { name: 'Bitcoin', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'CoinMarketCap', exact: true }),
+  ).toHaveCount(1)
+})
+
+it('a missing coin offers a working route back', async ({ page }) => {
+  // Arrange
+  await page.goto('/coins/99999999')
+  await expect(
+    page.getByRole('heading', { name: 'Coin not found' }),
+  ).toBeVisible()
+  // Act
+  await page.getByRole('link', { name: 'Back to market' }).click()
+  // Assert
+  await expect(
+    page.getByRole('heading', { name: 'Market snapshot' }),
+  ).toBeVisible()
+})
+
+it('keyboard column sorting cycles back to default while keeping search', async ({
+  page,
+}) => {
+  // Arrange
+  await page.goto('/dashboard')
+  await page.getByRole('textbox', { name: 'Search coins' }).fill('coin')
+  const names = page.locator('tbody a')
+  await page.getByRole('button', { name: 'Name: sort ascending' }).focus()
+  // Act and assert: one key press per sort transition
+  await page.keyboard.press('Enter')
+  await expect(names).toHaveText(['Bitcoin', 'Litecoin'])
+  await page.keyboard.press('Space')
+  await expect(names).toHaveText(['Litecoin', 'Bitcoin'])
+  await page.keyboard.press('Enter')
+  await expect(names).toHaveText(['Bitcoin', 'Litecoin'])
+  await expect(page.getByRole('textbox', { name: 'Search coins' })).toHaveValue(
+    'coin',
+  )
+})
+
+it('dashboard and coin details keep their source and learning note inside the centered footer', async ({
+  page,
+}) => {
+  // Arrange
+  await page.goto('/dashboard')
+  await expect(
+    page.getByRole('link', { name: 'Bitcoin', exact: true }),
+  ).toBeVisible()
+  const footer = page.locator('main footer')
+  const source = page.getByRole('link', { name: 'CoinMarketCap', exact: true })
+  const learningNote = page.getByText(
+    'For learning and exploration. No real trades are placed here.',
+    { exact: true },
+  )
+
+  // Assert the dashboard footer.
+  await expect(source).toHaveCount(1)
+  await expect(
+    footer.getByRole('link', { name: 'CoinMarketCap', exact: true }),
+  ).toHaveAttribute('href', 'https://coinmarketcap.com/')
+  await expect(footer).toContainText(
+    'For learning and exploration. No real trades are placed here.',
+  )
+  await expect(learningNote).toHaveCount(1)
+  expect(
+    await footer.evaluate((element) => getComputedStyle(element).textAlign),
+  ).toBe('center')
+
+  // Act
+  await page.getByRole('link', { name: 'Bitcoin', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Bitcoin', exact: true }),
+  ).toBeVisible()
+
+  // Assert the same footer rules on coin details, including narrow-screen layout.
+  await expect(source).toHaveCount(1)
+  await expect(
+    footer.getByRole('link', { name: 'CoinMarketCap', exact: true }),
+  ).toHaveCount(1)
+  await expect(learningNote).toHaveCount(1)
+  await expect(footer).toContainText(
+    'For learning and exploration. No real trades are placed here.',
+  )
+  expect(
+    await footer.evaluate((element) => getComputedStyle(element).textAlign),
+  ).toBe('center')
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+})
+
+it('the percentage badge exposes its full value and clicking it does not open the coin', async ({
+  page,
+}) => {
+  // Arrange: make the badge compact enough to need its full-value tooltip.
+  await page.route('**/api/market/coins?*', (route) =>
+    route.fulfill({ json: { data: [{ ...bitcoin, change24hPercent: 1500 }] } }),
+  )
+  await page.goto('/dashboard')
+  const percentageBadge = page.locator('tbody [tabindex="0"]').first()
+  await expect(percentageBadge).toContainText('+1.5k%')
+
+  // Act
+  await percentageBadge.focus()
+
+  // Assert
+  await expect(page.getByRole('tooltip')).toContainText('+1,500.00%')
+  await percentageBadge.click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(
+    page.getByRole('link', { name: 'Bitcoin', exact: true }),
+  ).toBeVisible()
+})

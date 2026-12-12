@@ -572,6 +572,17 @@ integration tests for the submission endpoint covering correct, incorrect,
 missing and invalid answers and unknown quizzes; manual success and error checks.
 Continue one backend ticket at a time under the teaching agreement above.
 
+## 10. Frontend regression testing follow-up
+
+**Implemented 12 December 2026 following the developer's request for explicit, readable persistent tests.**
+
+- Added separate scenario files for dashboard states/refresh/table integration, coin details, navigation, HTTP handling, API contracts, formatting and market search/sort. Scenario names describe user outcomes; Arrange / Act / Assert comments separate nontrivial test steps. The old compact Node search/sort file is replaced by readable Vitest scenarios with named coin fixtures.
+- Added persistent Playwright journeys for dashboard-to-coin/back, direct reload, unknown coin/page recovery, keyboard sorting, seven navigation destinations, skip-link focus, mobile keyboard table scrolling and viewport fit. All browser scenarios also check for uncaught runtime errors. API-only fixtures avoid backend/provider calls.
+- Verification: 91 unit/component tests in seven files and ten browser scenarios at desktop/mobile widths (20 executions) passed. Application build/TypeScript, separate test TypeScript, ESLint and formatting passed. Compatible development-dependency fixes left npm audit reporting zero vulnerabilities.
+- Final coverage review added successful coin refresh, pending coin switches, unavailable quote timestamps, shared-footer consistency and percentage-tooltip interaction. Developer confirmed manual frontend checks were all good on 12 December 2026. A parallel-run lint race was resolved by excluding generated Playwright reports from lint/format scans.
+- Replaces the previously documented lack of persistent coverage for the implemented frontend flows in CG-002, CG-003, CG-008, CG-009 and CG-010. Earlier ticket evidence remains historical. This suite does not replace backend tests or a manual live integration smoke check; future feature behavior needs tests when implemented.
+- Test guide and commands are in `frontend/tests/README.md`; no product behavior was changed. Test-only findings fixed during setup: overly broad API interception caught source-module URLs, and the first Tab was pressed before the page finished rendering. Interception now checks `/api/` paths and the keyboard scenario waits for the page heading.
+
 ---
 
 **Living backlog:** v1.0 is intentionally open to further stories. Recheck API prices/quotas/terms before a public launch; this plan is a learning-project baseline, not permission to redistribute restricted data or operate a live paid service.

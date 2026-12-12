@@ -38,7 +38,10 @@ Run these from `frontend/`:
 | Command                | Purpose                                                                    |
 | ---------------------- | -------------------------------------------------------------------------- |
 | `npm run dev`          | Start the development server                                               |
-| `npm test`             | Run persistent market search/sort regression tests (Node.js 22.14+)        |
+| `npm test`             | Run readable unit and component scenarios (Node.js 22.14+)                 |
+| `npm run test:watch`   | Rerun tests while editing                                                  |
+| `npm run test:types`   | Typecheck test files and configuration                                     |
+| `npm run test:e2e`     | Run desktop/mobile browser journeys                                        |
 | `npm run lint`         | Run ESLint                                                                 |
 | `npm run format`       | Format frontend source, configuration and documentation with Prettier      |
 | `npm run format:check` | Check formatting without changing files                                    |
@@ -124,9 +127,15 @@ Manual acceptance:
 3. Combine a search with header sorting. The third click should restore default ordering while retaining the search. Search for `no-such-coin` to see the no-match message, then clear the input to recover. Repeat using Tab/Enter/Space and a 320px viewport, and open a filtered coin's detail link.
 4. In Network, verify that typing and clicking headers make no API requests. Refresh prices with a search/sort active; the selected view should remain and recompute from the latest snapshot. If refresh fails, the prior results and timestamps should remain.
 
-Run `npm test` from `frontend/` using Node.js 22.14+ to execute 32 persistent tests in `tests/marketView.test.mjs`. They use Node's built-in test runner and TypeScript stripping, with no added dependencies. The type-stripping experimental warning on Node 22.14 is expected. Tests cover case/whitespace/partial name and symbol matching, no matches, all 12 sort directions, six three-click reset cycles, column switching, frozen source data, combined filtering/sorting, ties, unavailable values, empty data and updated snapshots.
+Search/sort scenarios now live in `tests/unit/marketSearchAndSort.test.ts`, with named coin fixtures and direct expected results. Run `npm test` for the complete unit/component suite. See the [frontend test guide](tests/README.md) for all test files, readable examples and browser-test setup.
 
 Final agent verification on 12 December 2026: 196 headless Edge assertions passed at 1440px, 768px and 320px with controlled 50-coin fixtures. Coverage included all six header cycles, accessible ordering, Enter/Space activation, column switching, retained search on reset, removed controls/text, no matches versus empty API states, no requests for local controls, refresh/retry retention, filtered detail navigation and the shared footer. There was no page overflow or browser runtime error. Desktop/mobile screenshots were visually inspected. Production build/TypeScript, ESLint, formatting and all 32 persistent tests passed. Browser checks remain temporary scripts; persistent browser regression coverage remains test debt. Developer confirmed manual search, column-sort/reset and no-match acceptance and requested commit/push on 12 December 2026; CG-010 is Done.
+
+## Persistent frontend regression tests
+
+The [test guide](tests/README.md) maps each implemented area to its test file and explains Arrange / Act / Assert with a plain-language example. `npm test` runs Vitest/Testing Library scenarios; `npm run test:e2e` runs Playwright journeys in a real browser. The previous temporary browser checks recorded above are historical evidence; the core dashboard/detail/navigation behaviors now also have persistent coverage.
+
+Verification on 12 December 2026: 91 unit/component scenarios and 20 desktop/mobile browser executions passed. The developer confirmed manual frontend checks were all good on 12 December 2026. Both app and test TypeScript checks, lint, formatting and production build passed. Test responses are controlled locally; a running backend is not required. Use Node.js 22.14+ for the test tools. The app retains its existing development/runtime behavior.
 
 ## Formatting, linting and TypeScript
 
@@ -168,7 +177,7 @@ TanStack Router handles navigation using file-based routes in `src/routes/`. Eac
 
 The optional React Refresh ESLint plugin is not installed. Vite React support still provides automatic development updates where supported; route edits can trigger a full-page reload, and manual reloads are always available. TypeScript, React Hooks, TanStack Router and TanStack Query lint rules remain enabled.
 
-CG-010 adds persistent market search/sort unit tests through `npm test`; browser regression coverage is still based on temporary verification scripts. CG-002 was verified with temporary headless Edge checks at desktop (1440px) and mobile (320px) widths: all seven links work by click and keyboard, deep-link refresh works, active links and keyboard focus are visible, and the navigation wraps without horizontal overflow. Skip-to-content and NotFound recovery were also checked. See the backlog for acceptance evidence.
+Persistent regression coverage now includes dashboard, coin details, API/HTTP handling, formatting, search/sort, navigation and desktop/mobile browser journeys. See the [test guide](tests/README.md). CG-002 was verified with temporary headless Edge checks at desktop (1440px) and mobile (320px) widths: all seven links work by click and keyboard, deep-link refresh works, active links and keyboard focus are visible, and the navigation wraps without horizontal overflow. Skip-to-content and NotFound recovery were also checked. See the backlog for acceptance evidence.
 
 Keep `node_modules/`, `dist/` and credentials out of Git. Frontend environment variables exposed through Vite's `VITE_` prefix are visible to browser users; never put provider keys or other secrets in them.
 
