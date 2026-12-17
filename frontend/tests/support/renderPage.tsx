@@ -8,6 +8,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { afterEach } from 'vitest'
+import { theme } from '../../src/theme'
 import { routeTree } from '../../src/routeTree.gen'
 
 const activeClients: QueryClient[] = []
@@ -29,7 +30,7 @@ export async function renderPage(path = '/dashboard') {
   })
   const user = userEvent.setup()
   render(
-    <MantineProvider env="test">
+    <MantineProvider theme={theme} env="test">
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>

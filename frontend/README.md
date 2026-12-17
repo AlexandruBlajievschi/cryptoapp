@@ -4,6 +4,10 @@ React and TypeScript frontend built with Vite. CryptoGuide is an educational cry
 
 CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashboard connects to the market API through CG-003 and includes the CG-008 market table and CG-009 coin detail screen. Learn provides public lessons and a glossary (CG-013). Run the backend for market and learning data.
 
+## Application shell
+
+Mantine supplies the base styles through `@mantine/core/styles.css`. The app and component tests share `src/theme.ts` for typography and responsive container defaults. `src/App.tsx` renders the wrapping navigation, active route and keyboard skip link. Press Tab from a fresh page to reveal Skip to content, then Enter to focus the main region.
+
 ## Prerequisites
 
 Install Node.js and npm. The installed Vite version requires Node.js `^20.19.0 || >=22.12.0`; use a supported Node.js LTS release satisfying that range.
