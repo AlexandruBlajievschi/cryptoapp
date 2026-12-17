@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using backend.Features.Learning.Entities;
+using backend.Features.Learning.Seeding;
 using backend.Infrastructure.Persistence;
 using backend.Test.TestDoubles;
 using Microsoft.EntityFrameworkCore;
@@ -25,9 +26,8 @@ public class LearningEndpointTests : IClassFixture<PostgreSqlFixture>, IAsyncLif
         _client = ApiWebApplicationFactory.CreateApiClient(_factory);
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        // Migrations seed the real curriculum; endpoint tests arrange their own records.
+        // Lesson tests arrange their own records. Keep the seeded glossary for the public read test.
         await context.Lessons.ExecuteDeleteAsync();
-        await context.GlossaryTerms.ExecuteDeleteAsync();
     }
 
     public async Task DisposeAsync()
@@ -37,6 +37,42 @@ public class LearningEndpointTests : IClassFixture<PostgreSqlFixture>, IAsyncLif
         {
             await _factory.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task GetGlossary_ReturnsAllPublicTermsInAlphabeticalOrder()
+    {
+        var expected = LearningSeedCatalog.Load().GlossaryTerms.OrderBy(term => term.Term, StringComparer.Ordinal);
+
+        using var response = await _client.GetAsync("/api/learning/glossary");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var terms = json.RootElement.GetProperty("data").EnumerateArray().ToArray();
+        Assert.Equal(expected.Select(term => term.Term), terms.Select(term => term.GetProperty("term").GetString()));
+        Assert.Equal(expected.Select(term => term.Definition), terms.Select(term => term.GetProperty("definition").GetString()));
+        Assert.All(terms, term =>
+        {
+            Assert.True(term.GetProperty("id").GetInt32() > 0);
+            Assert.Equal(3, term.EnumerateObject().Count());
+        });
+    }
+
+    [Fact]
+    public async Task GetGlossary_ReturnsEmptyArrayWhenNoTermsExist()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await context.GlossaryTerms.ExecuteDeleteAsync();
+        }
+
+        using var response = await _client.GetAsync("/api/learning/glossary");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Empty(json.RootElement.GetProperty("data").EnumerateArray());
     }
 
     [Fact]
@@ -118,7 +154,7 @@ public class LearningEndpointTests : IClassFixture<PostgreSqlFixture>, IAsyncLif
     }
 
     [Fact]
-    public async Task OpenApi_IncludesLessonRoutesAndSlugParameter()
+    public async Task OpenApi_IncludesLessonAndGlossaryRoutesAndSlugParameter()
     {
         using var response = await _client.GetAsync("/openapi/v1.json");
 
@@ -126,6 +162,7 @@ public class LearningEndpointTests : IClassFixture<PostgreSqlFixture>, IAsyncLif
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var paths = json.RootElement.GetProperty("paths");
         Assert.True(paths.GetProperty("/api/Learning/lessons").TryGetProperty("get", out _));
+        Assert.True(paths.GetProperty("/api/Learning/glossary").TryGetProperty("get", out _));
         var detail = paths.GetProperty("/api/Learning/lessons/{slug}").GetProperty("get");
         Assert.Contains(detail.GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "slug"

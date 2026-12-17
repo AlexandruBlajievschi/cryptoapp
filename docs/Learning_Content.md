@@ -74,9 +74,9 @@ application; `EnsureCreated` is not a supported replacement for that workflow.
 SQL migration scripts alone do not execute the seeding callbacks.
 
 `Features/Learning/Contracts` defines `LessonSummaryDto`, `LessonDto` (Markdown
-content), and `GlossaryTermDto` (term and definition). CG-012 now exposes
+content), and `GlossaryTermDto` (ID, term and definition). CG-012 now exposes
 `LessonSummaryDto` through `GET /api/learning/lessons` and `LessonDto` through
-`GET /api/learning/lessons/{slug}`. Glossary reads remain subsequent work.
+`GET /api/learning/lessons/{slug}`. `GET /api/learning/glossary` returns the public glossary in alphabetical order.
 
 ## Verification
 

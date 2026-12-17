@@ -155,6 +155,7 @@ GET    /api/market/coins?limit=50&page=1
 GET    /api/market/coins/{coinId}
 GET    /api/market/global
 GET    /api/market/sentiment
+GET    /api/learning/glossary
 GET    /api/learning/lessons
 GET    /api/learning/lessons/{slug}
 POST   /api/learning/quizzes/{quizId}/submissions
@@ -334,6 +335,12 @@ to resolve the old API-version mismatch; tests now run without an API override.
 - AC: User can browse/read lessons and explanations on desktop/mobile.
 - AC: Navigation to the next lesson works; glossary terms are discoverable.
 
+**CG-013.1 — Public glossary API (backend subtask)**
+- AC: Guests can fetch all seeded terms alphabetically via `GET /api/learning/glossary`. Each item has `id`, `term` and `definition`.
+- AC: Return HTTP 200 with a `data` array, including an empty array when no terms exist. Cover both cases with integration tests and manually verify the seeded response.
+
+**CG-013.1 status — Done, 17 December 2026.** The developer confirmed manual endpoint checks passed. All 126 backend tests passed, including anonymous retrieval of the 25 seeded terms in alphabetical order, the response fields, an empty glossary and OpenAPI registration. The CG-013 learning and glossary UI remains open.
+
 **CG-014 — Implement quiz API (M, M)**
 - AC: At least one quiz with five questions; server grades answers and returns score + educational explanations.
 - AC: Client cannot set its own score; missing/invalid answers receive validation errors.
@@ -510,7 +517,7 @@ A ticket is **Done** only when:
 5. Changes are committed with an explanatory message; README/docs updated where behavior changed.
 6. Developer can explain the cause of at least one failure/debugging investigation encountered during the task.
 
-**Suggested status workflow:** Backlog → Ready → In Progress → Review → Done (and Blocked when needed). **WIP limit:** one feature ticket at a time. Branch format: `feature/CG-005-cmc-client`; use [Conventional Commits](Conventional_Commits.md), for example `feat(api): CG-005 integrate CMC market data client`.
+**Suggested status workflow:** Backlog → Ready → In Progress → Review → Done (and Blocked when needed). **WIP limit:** one feature ticket at a time. Start each feature or backlog task on its own branch from updated `main` before editing. Follow the [branch, review and merge workflow](Conventional_Commits.md#branch-workflow).
 
 ## 8. The teaching / leadership agreement
 

@@ -13,6 +13,14 @@ public class LearningController : BaseApiController
         _learningService = learningService;
     }
 
+    [HttpGet("glossary")]
+    public async Task<IActionResult> GetGlossary(CancellationToken cancellationToken)
+    {
+        var terms = await _learningService.GetGlossaryTermsAsync(cancellationToken);
+
+        return Ok(new { data = terms });
+    }
+
     [HttpGet("lessons")]
     public async Task<IActionResult> GetLessons(CancellationToken cancellationToken)
     {

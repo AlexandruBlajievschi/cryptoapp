@@ -14,6 +14,20 @@ public class LearningService
         _dbContext = dbContext;
     }
 
+    public async Task<IReadOnlyList<GlossaryTermDto>> GetGlossaryTermsAsync(CancellationToken cancellationToken)
+    {
+        return await _dbContext.GlossaryTerms
+            .AsNoTracking()
+            .OrderBy(term => term.Term)
+            .Select(term => new GlossaryTermDto
+            {
+                Id = term.Id,
+                Term = term.Term,
+                Definition = term.Definition
+            })
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LessonSummaryDto>> GetLessonsAsync(CancellationToken cancellationToken)
     {
         return await _dbContext.Lessons

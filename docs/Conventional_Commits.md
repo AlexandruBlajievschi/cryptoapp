@@ -62,5 +62,11 @@ BREAKING CHANGE: Market clients must read coin entries from the items property.
 3. Ensure credentials, local configuration, `bin/`, `obj/`, and `node_modules/` are excluded.
 4. Update setup instructions or acceptance evidence when needed.
 
-Keep the branch convention from the backlog, for example `feature/CG-005-cmc-client`.
 Hooks and commit-message tooling are optional future improvements, outside CG-001.
+
+## Branch workflow
+
+1. Start each feature or backlog task from an up-to-date `main`. Before editing, create and switch to `feature/CG-<number>-<short-kebab-case-description>`. For a subtask, use the parent ticket number and a distinct description, such as `feature/CG-013-glossary-api`.
+2. Implement, document, build and test on that branch. Share the results and manual acceptance steps with the developer.
+3. After manual acceptance and final review, wait for developer approval to commit and push the branch. Use the Conventional Commits format above.
+4. Merge the reviewed branch into `main` only when the developer authorizes the merge. Verify the merged result before starting the next task.

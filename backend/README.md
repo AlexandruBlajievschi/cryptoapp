@@ -102,7 +102,8 @@ seeding. Databases disappear when the fixture disposes the container.
 Endpoint test classes use xUnit's per-test lifecycle for every test case,
 including each theory data row. Learning tests implement `IAsyncLifetime`:
 `InitializeAsync` creates a fresh factory, migrates/seeds its database and clears
-the seeded content so individual tests can arrange their own records.
+the lessons. The glossary read test uses the seeded terms, while the empty glossary
+test clears them in its own database.
 `SeedLessonsAsync` saves each test's data in a short-lived scope, and
 `DisposeAsync` cleans up the client and factory. Market tests use `IDisposable`
 for cleanup and configure their provider handler before sending requests.
@@ -116,6 +117,13 @@ repeated migration/seeding preserves all six lessons and 25 glossary entries,
 including their IDs and curriculum order. Both query `AppDbContext` directly;
 HTTP behavior stays in the feature endpoint tests. No SQLite dependency
 or `EnsureCreatedAsync` schema creation is used in tests.
+
+### Glossary reads (CG-013)
+
+Run the public `GET /api/learning/glossary` in [Learning.http](../docs/api/Learning.http)
+without a request body or login. Expect HTTP 200 with a `data` array of 25 seeded
+terms ordered alphabetically from Altcoin to Wallet. Each entry contains `id`,
+`term` and `definition`. An empty glossary returns HTTP 200 with `{"data":[]}`.
 
 ### Lesson reads (CG-012)
 
