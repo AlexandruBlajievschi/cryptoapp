@@ -339,7 +339,11 @@ to resolve the old API-version mismatch; tests now run without an API override.
 - AC: Guests can fetch all seeded terms alphabetically via `GET /api/learning/glossary`. Each item has `id`, `term` and `definition`.
 - AC: Return HTTP 200 with a `data` array, including an empty array when no terms exist. Cover both cases with integration tests and manually verify the seeded response.
 
-**CG-013.1 status — Done, 17 December 2026.** The developer confirmed manual endpoint checks passed. All 126 backend tests passed, including anonymous retrieval of the 25 seeded terms in alphabetical order, the response fields, an empty glossary and OpenAPI registration. The CG-013 learning and glossary UI remains open.
+**CG-013.1 status — Done, 17 December 2026.** The developer confirmed manual endpoint checks passed. All 126 backend tests passed, including anonymous retrieval of the 25 seeded terms in alphabetical order, the response fields, an empty glossary and OpenAPI registration.
+
+**CG-013 status — Done, 17 December 2026.** The developer confirmed manual acceptance of the learning and glossary pages. Guests can browse and read six lessons on desktop and mobile, navigate between lessons, and search 25 terms in the glossary tab or reader drawer.
+
+All 100 frontend unit and component tests and 26 Playwright executions passed. Production build, type checks, lint and formatting passed. The local API smoke check covered the lesson list, Blockchain, glossary and an unknown slug. The reader previously focused its container on load, triggering a blue focus outline. Removing the forced focus kept scroll-to-top behavior and preserved keyboard focus styles.
 
 **CG-014 — Implement quiz API (M, M)**
 - AC: At least one quiz with five questions; server grades answers and returns score + educational explanations.

@@ -6,6 +6,9 @@ Start with a scenario name. Each name states what a user should experience, and 
 
 | File                                 | What it checks                                                                                                                                                |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/learning.test.tsx`       | Lesson loading, retries, empty lists, glossary search, unknown lessons and safe Markdown                                                                      |
+| `unit/learningApi.test.ts`           | Malformed responses and mismatched lesson slugs                                                                                                               |
+| `../e2e/learningJourney.spec.ts`     | Six lessons, navigation, direct reload, drawer scroll position and keyboard glossary lookup using the backend seed files as browser fixtures                  |
 | `components/dashboard.test.tsx`      | Loading, empty market, malformed responses, retry, refresh, preserved prices/timestamps, search/header sorting, cache reuse and row navigation                |
 | `components/coinDetails.test.tsx`    | URL IDs, loading, definitions, not found, invalid IDs, outages, retry, mismatched data, failed/successful refresh, coin switching and unavailable quote dates |
 | `components/navigation.test.tsx`     | Seven destinations, active link, keyboard navigation and unknown-page recovery                                                                                |
@@ -74,16 +77,16 @@ The final coverage review added successful coin refresh, switching coins while t
 
 ## Coverage of the current application
 
-| Implemented area                                              | Persistent evidence                                                                                                                            |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| App shell, Home and seven navigation destinations             | Navigation component scenarios and desktop/mobile browser navigation                                                                           |
-| Dashboard and market table                                    | Loading/empty/error/retry, refresh retention, search/sort integration, cache reuse, ID-based row navigation and percentage tooltip interaction |
-| Coin detail route                                             | Loading/valid/invalid/missing/error cases, retry, refresh success/failure, isolated coin data, quote timestamps, direct URL and reload         |
-| Shared market footer                                          | Source and learning note appear once inside the centered footer on both screens at both browser widths                                         |
-| API request functions and HTTP helper                         | Success/failure contracts, all HTTP methods, JSON parsing/body handling, cancellation and timeout                                              |
-| Formatting and search/sort helpers                            | Boundary values, alphabetical/numeric ordering, reset cycles, immutable inputs and refreshed snapshots                                         |
-| Responsive styles and keyboard access                         | Desktop/mobile viewport fit, visible focus, skip link, sorting keys and keyboard table scrolling                                               |
-| Account, Learn, Portfolio, Premium and Watchlist placeholders | Navigation coverage; feature behavior will need tests when implemented                                                                         |
+| Implemented area                                       | Persistent evidence                                                                                                                            |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| App shell, Home and seven navigation destinations      | Navigation component scenarios and desktop/mobile browser navigation                                                                           |
+| Dashboard and market table                             | Loading/empty/error/retry, refresh retention, search/sort integration, cache reuse, ID-based row navigation and percentage tooltip interaction |
+| Coin detail route                                      | Loading/valid/invalid/missing/error cases, retry, refresh success/failure, isolated coin data, quote timestamps, direct URL and reload         |
+| Shared market footer                                   | Source and learning note appear once inside the centered footer on both screens at both browser widths                                         |
+| API request functions and HTTP helper                  | Success/failure contracts, all HTTP methods, JSON parsing/body handling, cancellation and timeout                                              |
+| Formatting and search/sort helpers                     | Boundary values, alphabetical/numeric ordering, reset cycles, immutable inputs and refreshed snapshots                                         |
+| Responsive styles and keyboard access                  | Desktop/mobile viewport fit, visible focus, skip link, sorting keys and keyboard table scrolling                                               |
+| Account, Portfolio, Premium and Watchlist placeholders | Navigation coverage; feature behavior will need tests when implemented                                                                         |
 
 The old `tests/marketView.test.mjs` has been replaced by the readable Vitest search/sort file above. The former Node TypeScript-stripping command is no longer needed. Test files have their own TypeScript configuration, so Node/test globals do not enter the application configuration.
 

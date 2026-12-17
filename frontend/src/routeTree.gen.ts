@@ -15,11 +15,12 @@ import { Route as rootRouteImport } from './routes/__root'
 const IndexLazyRouteImport = createFileRoute('/')()
 const AccountLazyRouteImport = createFileRoute('/account')()
 const DashboardRouteLazyRouteImport = createFileRoute('/dashboard')()
-const LearnLazyRouteImport = createFileRoute('/learn')()
 const PortfolioLazyRouteImport = createFileRoute('/portfolio')()
 const PremiumLazyRouteImport = createFileRoute('/premium')()
 const WatchlistLazyRouteImport = createFileRoute('/watchlist')()
 const CoinsIdRouteLazyRouteImport = createFileRoute('/coins/$id')()
+const LearnIndexLazyRouteImport = createFileRoute('/learn/')()
+const LearnSlugRouteLazyRouteImport = createFileRoute('/learn/$slug')()
 
 const IndexLazyRoute = IndexLazyRouteImport.update({
   id: '/',
@@ -38,11 +39,6 @@ const DashboardRouteLazyRoute = DashboardRouteLazyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/dashboard/route.lazy').then((d) => d.Route),
 )
-const LearnLazyRoute = LearnLazyRouteImport.update({
-  id: '/learn',
-  path: '/learn',
-  getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/learn.lazy').then((d) => d.Route))
 const PortfolioLazyRoute = PortfolioLazyRouteImport.update({
   id: '/portfolio',
   path: '/portfolio',
@@ -65,37 +61,52 @@ const CoinsIdRouteLazyRoute = CoinsIdRouteLazyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/coins/$id/route.lazy').then((d) => d.Route),
 )
+const LearnIndexLazyRoute = LearnIndexLazyRouteImport.update({
+  id: '/learn/',
+  path: '/learn/',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() => import('./routes/learn/index.lazy').then((d) => d.Route))
+const LearnSlugRouteLazyRoute = LearnSlugRouteLazyRouteImport.update({
+  id: '/learn/$slug',
+  path: '/learn/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() =>
+  import('./routes/learn/$slug/route.lazy').then((d) => d.Route),
+)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
   '/account': typeof AccountLazyRoute
-  '/learn': typeof LearnLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/watchlist': typeof WatchlistLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
+  '/learn/$slug': typeof LearnSlugRouteLazyRoute
+  '/learn/': typeof LearnIndexLazyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
   '/account': typeof AccountLazyRoute
-  '/learn': typeof LearnLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/watchlist': typeof WatchlistLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
+  '/learn/$slug': typeof LearnSlugRouteLazyRoute
+  '/learn': typeof LearnIndexLazyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
   '/account': typeof AccountLazyRoute
-  '/learn': typeof LearnLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/watchlist': typeof WatchlistLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
+  '/learn/$slug': typeof LearnSlugRouteLazyRoute
+  '/learn/': typeof LearnIndexLazyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -103,42 +114,46 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/account'
-    | '/learn'
     | '/portfolio'
     | '/premium'
     | '/watchlist'
     | '/coins/$id'
+    | '/learn/$slug'
+    | '/learn/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/dashboard'
     | '/account'
-    | '/learn'
     | '/portfolio'
     | '/premium'
     | '/watchlist'
     | '/coins/$id'
+    | '/learn/$slug'
+    | '/learn'
   id:
     | '__root__'
     | '/'
     | '/dashboard'
     | '/account'
-    | '/learn'
     | '/portfolio'
     | '/premium'
     | '/watchlist'
     | '/coins/$id'
+    | '/learn/$slug'
+    | '/learn/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexLazyRoute: typeof IndexLazyRoute
   DashboardRouteLazyRoute: typeof DashboardRouteLazyRoute
   AccountLazyRoute: typeof AccountLazyRoute
-  LearnLazyRoute: typeof LearnLazyRoute
   PortfolioLazyRoute: typeof PortfolioLazyRoute
   PremiumLazyRoute: typeof PremiumLazyRoute
   WatchlistLazyRoute: typeof WatchlistLazyRoute
   CoinsIdRouteLazyRoute: typeof CoinsIdRouteLazyRoute
+  LearnSlugRouteLazyRoute: typeof LearnSlugRouteLazyRoute
+  LearnIndexLazyRoute: typeof LearnIndexLazyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -162,13 +177,6 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteLazyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/learn': {
-      id: '/learn'
-      path: '/learn'
-      fullPath: '/learn'
-      preLoaderRoute: typeof LearnLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portfolio': {
@@ -199,6 +207,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoinsIdRouteLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/learn/': {
+      id: '/learn/'
+      path: '/learn'
+      fullPath: '/learn/'
+      preLoaderRoute: typeof LearnIndexLazyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/learn/$slug': {
+      id: '/learn/$slug'
+      path: '/learn/$slug'
+      fullPath: '/learn/$slug'
+      preLoaderRoute: typeof LearnSlugRouteLazyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -206,11 +228,12 @@ const rootRouteChildren: RootRouteChildren = {
   IndexLazyRoute: IndexLazyRoute,
   DashboardRouteLazyRoute: DashboardRouteLazyRoute,
   AccountLazyRoute: AccountLazyRoute,
-  LearnLazyRoute: LearnLazyRoute,
   PortfolioLazyRoute: PortfolioLazyRoute,
   PremiumLazyRoute: PremiumLazyRoute,
   WatchlistLazyRoute: WatchlistLazyRoute,
   CoinsIdRouteLazyRoute: CoinsIdRouteLazyRoute,
+  LearnSlugRouteLazyRoute: LearnSlugRouteLazyRoute,
+  LearnIndexLazyRoute: LearnIndexLazyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

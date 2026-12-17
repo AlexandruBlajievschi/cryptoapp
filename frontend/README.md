@@ -2,7 +2,7 @@
 
 React and TypeScript frontend built with Vite. CryptoGuide is an educational cryptocurrency app with a simulated portfolio; it does not execute real trades.
 
-CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashboard connects to the market API through CG-003 and includes the CG-008 market table and CG-009 coin detail screen; the remaining feature pages contain placeholders. The backend is required for market data.
+CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashboard connects to the market API through CG-003 and includes the CG-008 market table and CG-009 coin detail screen. Learn provides public lessons and a glossary (CG-013). Run the backend for market and learning data.
 
 ## Prerequisites
 
@@ -182,3 +182,17 @@ Persistent regression coverage now includes dashboard, coin details, API/HTTP ha
 Keep `node_modules/`, `dist/` and credentials out of Git. Frontend environment variables exposed through Vite's `VITE_` prefix are visible to browser users; never put provider keys or other secrets in them.
 
 Use the shared [conventional commit policy](../docs/Conventional_Commits.md) and [product backlog](../docs/CryptoGuide_Product_Backlog.md) for ticket scope.
+
+## Learning pages (CG-013)
+
+Start the API and PostgreSQL with `make up` from the repository root. In a separate terminal, run `npm run dev` from `frontend`. Open the Vite URL and choose Learn. No login is needed.
+
+1. Check six numbered cards in curriculum order. Start learning opens What is crypto? and the first lesson has no Previous link.
+2. Open Blockchain from its card or reload `/learn/blockchain`. Check Lesson 2 of 6, formatted headings, example and takeaways. The bar indicates position in the curriculum. It does not store progress.
+3. Scroll to the example, open Glossary and search for Hash. Expand the definition and close with Escape. Check that the same passage remains visible.
+4. Follow Previous and Next. Risks and scams ends with Back to lessons.
+5. On the Glossary tab, check 25 terms. Try `  WaLLeT  `, a missing term and clearing the search. Filtering runs locally.
+6. Visit `/learn/unknown-lesson` and return via All lessons. With a fresh page and the API offline, verify the error and retry after restarting the API.
+7. Repeat at a narrow width, check for horizontal overflow and use Tab, arrow keys and Enter to navigate.
+
+The overview and reader share TanStack Query data. The glossary loads on demand. The reader uses react-markdown with an allowlist of text elements and skips raw HTML. Lesson order comes from the API.
