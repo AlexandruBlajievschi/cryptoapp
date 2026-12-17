@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createLazyFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -27,7 +27,11 @@ import {
 
 export const Route = createLazyFileRoute('/dashboard')({ component: Dashboard })
 
+const batchSize = 10
+
 function Dashboard() {
+  const [rowLimit, setRowLimit] = useState(batchSize)
+  const moreButton = useRef<HTMLButtonElement>(null)
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<MarketSort>(null)
   const {
@@ -46,7 +50,25 @@ function Dashboard() {
     retry: false,
   })
   const oldestQuote = coins ? oldestQuoteTimestamp(coins) : null
-  const visibleCoins = selectMarketCoins(coins ?? [], search, sort)
+  const matches = selectMarketCoins(coins ?? [], search, sort)
+  const visibleCoins = matches.slice(0, rowLimit)
+  const hasMore = rowLimit < matches.length
+
+  useEffect(() => {
+    const button = moreButton.current
+    if (!hasMore || !button || typeof IntersectionObserver === 'undefined')
+      return
+
+    // Observe again after each batch so tall screens can fill the viewport.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setRowLimit(rowLimit + batchSize)
+      },
+      { rootMargin: '0px 0px 80px 0px' },
+    )
+    observer.observe(button)
+    return () => observer.disconnect()
+  }, [hasMore, rowLimit])
 
   return (
     <Stack gap="lg" c="dark.8">
@@ -164,7 +186,10 @@ function Dashboard() {
               label="Search coins"
               placeholder="Name or symbol"
               value={search}
-              onChange={(event) => setSearch(event.currentTarget.value)}
+              onChange={(event) => {
+                setSearch(event.currentTarget.value)
+                setRowLimit(batchSize)
+              }}
               mx="md"
               mb="md"
             />
@@ -189,12 +214,24 @@ function Dashboard() {
             <MarketTable
               coins={visibleCoins}
               sort={sort}
-              onSort={(field) =>
+              onSort={(field) => {
                 setSort((current) => cycleMarketSort(current, field))
-              }
+                setRowLimit(batchSize)
+              }}
             />
           )}
-          {coins.length > 0 && visibleCoins.length === 0 && (
+          {hasMore && (
+            <Group justify="center" py="sm">
+              <Button
+                ref={moreButton}
+                variant="subtle"
+                onClick={() => setRowLimit(rowLimit + batchSize)}
+              >
+                Show more coins
+              </Button>
+            </Group>
+          )}
+          {coins.length > 0 && matches.length === 0 && (
             <Stack gap="xs" p="xl" role="status">
               <Title order={3} size="h4">
                 No coins match your search

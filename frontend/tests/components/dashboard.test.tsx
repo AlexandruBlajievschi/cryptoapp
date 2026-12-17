@@ -249,3 +249,32 @@ describe('Dashboard: using the table', () => {
     expect(api).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('Dashboard: incremental rendering', () => {
+  it('supports a partial last batch and resets the row limit when search changes', async () => {
+    // Arrange
+    const coins = Array.from({ length: 13 }, (_, index) => ({
+      ...bitcoin,
+      id: index + 1,
+      rank: index + 1,
+      name: 'Coin ' + (index + 1),
+    }))
+    const api = mockFetch().mockResolvedValueOnce(jsonResponse({ data: coins }))
+    const { user } = await renderPage()
+    const more = await screen.findByRole('button', { name: 'Show more coins' })
+    expect(displayedCoinNames()).toHaveLength(10)
+
+    // Act
+    await user.click(more)
+    expect(displayedCoinNames()).toHaveLength(13)
+    expect(more).not.toBeInTheDocument()
+    const search = screen.getByRole('textbox', { name: 'Search coins' })
+    await user.type(search, 'Coin 13')
+    expect(displayedCoinNames()).toEqual(['Coin 13'])
+    await user.clear(search)
+
+    // Assert
+    expect(displayedCoinNames()).toHaveLength(10)
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+})

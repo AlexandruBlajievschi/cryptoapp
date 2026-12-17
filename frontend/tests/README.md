@@ -16,7 +16,7 @@ Start with a scenario name. Each name states what a user should experience, and 
 | `unit/marketApi.test.ts`             | Market endpoint URLs and response-envelope/detail validation                                                                                                  |
 | `unit/marketFormatting.test.ts`      | USD prices, tiny/zero/unavailable values, percentages, market caps and UTC freshness                                                                          |
 | `unit/marketSearchAndSort.test.ts`   | Search, all column directions, three-click sort behavior, ties, unavailable values and immutable source data                                                  |
-| `../e2e/marketJourney.spec.ts`       | Real-browser dashboard-to-coin journeys, direct reload, not found, keyboard sorting, shared footer and full-value percentage tooltips                         |
+| `../e2e/marketJourney.spec.ts`       | Incremental rows, dashboard-to-coin journeys, direct reload, not found, keyboard sorting, shared footer and full-value percentage tooltips                    |
 | `../e2e/navigationAndLayout.spec.ts` | Real-browser navigation, skip link, focus indication, mobile table scrolling, viewport fit and unknown pages                                                  |
 
 ## Read a scenario

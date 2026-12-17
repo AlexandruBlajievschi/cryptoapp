@@ -303,6 +303,8 @@ Scope was adjusted to use the existing market endpoint instead of recreating a t
 - Test setup finding: putting Node test imports inside the browser-only TypeScript source caused a build failure because Node types were excluded. Moving the tests to `frontend/tests/marketView.test.mjs` kept app types unchanged while testing the real pure helper through Node TypeScript stripping. Run `npm test` with Node.js 22.14+.
 - Manual acceptance steps and behavior are documented in `frontend/README.md`. Test debt: persistent browser regression coverage remains to be added; this ticket's browser verification scripts are temporary.
 
+**CG-010 incremental rendering follow-up — Done, 17 December 2026.** The developer confirmed manual acceptance. The dashboard renders ten rows at a time from the full snapshot. Search and sorting use all loaded quotes. Scrolling adds no requests, and manual refresh retains the visible row count. The production build, type checks, lint, formatting, 101 unit and component tests and 28 browser executions passed. With 50 simulated quotes, median return time across seven local production preview visits fell from 61 ms to 27 ms.
+
 ### Milestone C — Education (Sprint 2)
 
 **CG-011 — Model and seed lessons/glossary (M, M)**

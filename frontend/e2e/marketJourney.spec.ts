@@ -157,3 +157,55 @@ it('the percentage badge exposes its full value and clicking it does not open th
     page.getByRole('link', { name: 'Bitcoin', exact: true }),
   ).toBeVisible()
 })
+
+it('appends ten rows on scroll and searches and sorts all 50 coins locally', async ({
+  page,
+}) => {
+  // Arrange
+  const coins = Array.from({ length: 50 }, (_, index) => ({
+    ...bitcoin,
+    id: index + 1,
+    rank: index + 1,
+    name: 'Coin ' + (index + 1),
+    priceUsd: 50 - index,
+  }))
+  let requests = 0
+  await page.route('**/api/market/coins?limit=50', (route) => {
+    requests++
+    return route.fulfill({ json: { data: coins } })
+  })
+  await page.goto('/dashboard')
+  const rows = page.locator('tbody a')
+  await expect(rows).toHaveCount(10)
+  // StrictMode can restart the initial fetch in development.
+  const initialRequests = requests
+
+  // Act
+  const search = page.getByRole('textbox', { name: 'Search coins' })
+  await search.fill('Coin 48')
+  await expect(rows).toHaveText(['Coin 48'])
+  await search.clear()
+  await page
+    .getByRole('button', { name: 'Price (USD): sort ascending' })
+    .click()
+  await expect(rows.first()).toHaveText('Coin 50')
+  await expect(rows).toHaveCount(10)
+  for (const size of [20, 30, 40, 50]) {
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    )
+    await expect(rows).toHaveCount(size)
+  }
+
+  // Assert
+  await expect(rows).toHaveText(coins.map((coin) => coin.name).reverse())
+  await expect(
+    page.getByRole('button', { name: 'Show more coins' }),
+  ).toHaveCount(0)
+  expect(requests).toBe(initialRequests)
+  await page.getByRole('button', { name: 'Refresh prices' }).click()
+  await expect.poll(() => requests).toBe(initialRequests + 1)
+  await expect(rows).toHaveCount(50)
+  await rows.last().click()
+  await expect(page).toHaveURL(/\/coins\/1$/)
+})

@@ -114,9 +114,11 @@ Agent verification on 12 December 2026: 83 headless Edge assertions passed acros
 
 ## Market search and sorting (CG-010)
 
+The dashboard fetches up to 50 quotes per snapshot and renders the first ten rows. Approaching the bottom adds ten more from the same snapshot. Tall screens can show additional batches immediately. The Show more coins button also works without automatic scrolling. Search and sorting run across the entire snapshot before rendering and reset the visible batch. Refresh keeps the current row limit, search and sort.
+
 Dashboard searches and sorts the coins already returned by `GET /api/market/coins?limit=50` (no body or login). The page introduction identifies the top 50 market dataset; local controls do not make extra API calls.
 
-- Search coins matches any part of a name or symbol, ignoring case and surrounding whitespace. Clearing the input shows all loaded coins with the selected ordering.
+- Search coins matches any part of a name or symbol, ignoring case and surrounding whitespace. Clearing the input restores the first batch in the selected order.
 - Click any column heading to cycle through ascending, descending, then default rank order (smallest rank first). This works for rank, name, symbol, USD price, signed 24-hour change and USD market cap. Name/symbol use case-insensitive alphabetical ordering; the other columns sort numerically.
 - Each heading is a keyboard-accessible button: Enter and Space work like clicks. Arrows show the active sort direction, `aria-sort` reports the current ordering, and the button's accessible name describes its next action. Switching columns starts the new column ascending.
 - A third click restores default rank ordering while preserving the search. Per developer preference there is no sort dropdown, Reset view button, dataset-help text or Showing X of Y text. Numeric ties use ascending rank then ID for consistent ordering; unavailable selected metric values sort last.
