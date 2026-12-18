@@ -1,10 +1,14 @@
 using backend.ExceptionHandling;
+using backend.Features.Auth;
+using backend.Features.Auth.Entities;
+using backend.Features.Auth.Register;
 using backend.Features.Learning;
 using backend.Features.Markets;
 using backend.Features.Markets.GetCoins;
 using backend.Features.Markets.GetCoinById;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
 using backend.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,13 +20,44 @@ if (builder.Environment.IsDevelopment())
 
 // Add services to the container.
 builder.Services.AddOpenApi();
-builder.Services.AddControllers();
+builder.Services.AddControllersWithViews(); // Includes MVC antiforgery filters.
+builder.Services.AddAntiforgery();
+builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
+{
+    options.User.RequireUniqueEmail = true;
+})
+    .AddEntityFrameworkStores<AppDbContext>();
+
+var lifetimeDays = builder.Configuration.GetValue<int>("Authentication:CookieLifetimeDays");
+if (lifetimeDays is < 7 or > 14)
+{
+    throw new InvalidOperationException("Authentication:CookieLifetimeDays must be between 7 and 14.");
+}
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromDays(lifetimeDays);
+    options.SlidingExpiration = false;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        await SecurityStampValidator.ValidatePrincipalAsync(context);
+        // A successful stamp check normally renews the ticket, even with sliding expiry off.
+        context.ShouldRenew = false;
+    };
+});
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
     options.UseNpgsql(DatabaseConfiguration.GetConnectionString(builder.Configuration));
     options.UseSeeding((context, _) => LearningSeeder.Seed(context));
     options.UseAsyncSeeding((context, _, cancellationToken) => LearningSeeder.SeedAsync(context, cancellationToken));
 });
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<RegisterRequestValidator>();
 builder.Services.AddScoped<MarketService>();
 builder.Services.AddScoped<LearningService>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
@@ -56,6 +91,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 

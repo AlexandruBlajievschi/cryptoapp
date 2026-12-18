@@ -7,6 +7,10 @@ an initial migration for lessons and glossary terms (CG-011). Six lessons and
 read them from PostgreSQL.
 See [learning content](Learning_Content.md) for the curriculum and update rules.
 
+CG-016 adds the `AddAccountIdentity` migration. It creates seven Identity tables
+in the existing database and unique indexes for normalized email and username.
+No accounts are seeded. Rolling back that migration deletes the account tables.
+
 ## Requirements
 
 Install Docker Desktop with Docker Compose and start its Linux container engine.

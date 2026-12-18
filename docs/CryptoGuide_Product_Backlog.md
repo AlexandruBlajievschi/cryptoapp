@@ -160,6 +160,7 @@ GET    /api/learning/lessons
 GET    /api/learning/lessons/{slug}
 POST   /api/learning/quizzes/{quizId}/submissions
 GET    /api/me/progress
+GET    /api/auth/antiforgery
 POST   /api/auth/register
 POST   /api/auth/login
 POST   /api/auth/logout
@@ -387,8 +388,16 @@ all six lessons, including the final lesson's quiz link.
 - AC: Register, login, logout and current-user flows work using ASP.NET Core Identity.
 - AC: Passwords are never stored as plaintext; duplicate email and wrong password are handled safely.
 - AC: State-changing cookie-auth requests have appropriate antiforgery protections; protected route returns 401 to guests.
+- AC: Optional `rememberMe` defaults to false. Only true persists the cookie. The configured ticket lifetime is fixed at 7 days by default, configurable from 7 to 14 days. Activity cannot extend it.
+- AC: Test account persistence, duplicate and invalid registration, sign-in failures, cookies, expiry, logout, guest access and antiforgery. Provide repeatable HTTP requests.
+
+**Done, 18 December 2026.** The developer confirmed manual acceptance in Postman.
+All 136 backend tests passed, including 10 account cases with isolated PostgreSQL databases. The account tests also passed with a 14-day lifetime. A separate Chromium check covered guest access, missing antiforgery token, registration, duplicate registration, both login modes, profile and logout.
+
+Newman ran all 17 requests in `docs/api/Auth.postman_collection.json` with 25 passing assertions. See also `docs/api/Auth.http` and `backend/README.md`. Identity supports future external login associations. Provider setup remains outside CG-016.
 
 **CG-017 — Build account screens and session handling (M, M)**
+- AC: Include an unchecked Remember me checkbox on the Mantine login form, send its value, restore the session through `GET /api/me` and handle expiry and logout in both modes.
 - AC: React register/login/logout flows work and display form errors without leaking internal details.
 - AC: Reload preserves appropriate authenticated session; guest navigation remains usable.
 

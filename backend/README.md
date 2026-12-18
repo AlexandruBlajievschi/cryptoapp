@@ -199,6 +199,43 @@ Use [Learning.http](../docs/api/Learning.http) for manual checks. Automated test
 cover grading, validation, PostgreSQL endpoint responses, answer-key exclusion,
 malformed JSON, score tampering and OpenAPI routes.
 
+### Account authentication (CG-016)
+
+Start the Development API with PostgreSQL as described above. Restart any
+older API process to load this build. Development startup applies
+`AddAccountIdentity` to the configured database. The test suite uses separate
+PostgreSQL databases.
+
+Open [Auth.http](../docs/api/Auth.http) with a client that supports named
+requests and a cookie jar. Run it in order on one host. Use a disposable
+test email and password. Never save a real password in the repo.
+
+| Request | Expected result |
+|---|---|
+| GET /api/auth/antiforgery | 200 with a header name and request token. Keep the matching cookie. |
+| POST /api/auth/register | 201 with no body. Invalid email, weak password or duplicate account returns 400. Registration leaves you signed out. |
+| POST /api/auth/login | 204 with the Identity cookie. Unknown account and wrong password both return 401. |
+| GET /api/me | 200 with only `data.id` and `data.email` when signed in. Guests receive 401. |
+| POST /api/auth/logout | 204 clears the cookie. The next profile request returns 401. |
+
+GET requests have no body. Send the token in the returned header on every
+auth POST. Refresh the token after login and logout because the user changed.
+Omitting the header or reusing the guest token for logout returns 400.
+The anonymous quiz submission endpoint keeps its existing behavior.
+
+Identity hashes passwords and uses its default password and lockout policies.
+We use email as the username. The account ID stays the same across logins.
+Restart the API and sign in again to check that the database preserved the account.
+
+Inspect the application cookie in the login response. With `rememberMe`
+omitted or false it has no Expires attribute. With true it has a fixed expiry.
+Both tickets expire on the server after `Authentication:CookieLifetimeDays`
+from appsettings.json (default 7, allowed 7–14). Set
+`Authentication__CookieLifetimeDays` to override it before startup.
+The application cookie is HttpOnly and SameSite=Lax. It requires HTTPS
+outside Development. Local Development follows the request scheme.
+Closing a tab is not a logout. Browsers can restore session cookies.
+
 ### Code organization
 
 `Features/Markets` groups application code by market use case:

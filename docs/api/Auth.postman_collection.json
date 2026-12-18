@@ -1,0 +1,477 @@
+{
+  "info": {
+    "name": "CryptoGuide CG-016 — Account authentication",
+    "description": "Run in order against your local Development API with cookies enabled. Step 1 generates a new disposable account for each run. Each completed run leaves one local account and signs out. No environment needed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "authBaseUrl",
+      "value": "http://localhost:5123"
+    }
+  ],
+  "item": [
+    {
+      "name": "01  Guest profile and prepare test account (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.collectionVariables.set(\"cgEmail\", pm.variables.replaceIn(\"learner-{{$guid}}@example.test\"));",
+              "pm.collectionVariables.set(\"cgPassword\", pm.variables.replaceIn(\"Test!9{{$guid}}\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02  Get guest token (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Received a request token\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"cgRequestToken\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03  Register (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{cgEmail}}\",\n  \"password\": \"{{cgPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04  Reject duplicate registration (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{cgEmail}}\",\n  \"password\": \"{{cgPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05  Reject incorrect password (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{cgEmail}}\",\n  \"password\": \"{{cgPassword}}-wrong\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06  Session login (Remember me omitted) (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{cgEmail}}\",\n  \"password\": \"{{cgPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Check application cookie and expiry\", () => {",
+              "    const cookie = pm.response.headers.all().find(h => h.key.toLowerCase() === \"set-cookie\" && h.value.startsWith(\".AspNetCore.Identity.Application=\"));",
+              "    pm.expect(cookie.value).to.match(/httponly/i);",
+              "    pm.expect(cookie.value).not.to.match(/expires=/i);",
+              "});",
+              "pm.collectionVariables.unset(\"cgRequestToken\");"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07  Read my account (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Profile belongs to this account\", () => {",
+              "    const user = pm.response.json().data;",
+              "    pm.expect(user.email).to.equal(pm.collectionVariables.get(\"cgEmail\"));",
+              "    pm.expect(user).to.have.keys(\"id\", \"email\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08  Reject logout without token (400)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09  Refresh token after login (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Received a request token\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"cgRequestToken\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10  Log out (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.collectionVariables.unset(\"cgRequestToken\");"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11  Confirm signed out (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12  Get fresh guest token (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Received a request token\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"cgRequestToken\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13  Login with Remember me (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{cgEmail}}\",\n  \"password\": \"{{cgPassword}}\",\n  \"rememberMe\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Check application cookie and expiry\", () => {",
+              "    const cookie = pm.response.headers.all().find(h => h.key.toLowerCase() === \"set-cookie\" && h.value.startsWith(\".AspNetCore.Identity.Application=\"));",
+              "    pm.expect(cookie.value).to.match(/httponly/i);",
+              "    pm.expect(cookie.value).to.match(/expires=/i);",
+              "});",
+              "pm.collectionVariables.unset(\"cgRequestToken\");"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14  Read my account (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Profile belongs to this account\", () => {",
+              "    const user = pm.response.json().data;",
+              "    pm.expect(user.email).to.equal(pm.collectionVariables.get(\"cgEmail\"));",
+              "    pm.expect(user).to.have.keys(\"id\", \"email\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15  Refresh token after login (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Received a request token\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"cgRequestToken\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16  Log out (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{cgRequestToken}}"
+          }
+        ],
+        "url": "{{authBaseUrl}}/api/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.collectionVariables.unset(\"cgRequestToken\");"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17  Confirm signed out (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{authBaseUrl}}/api/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.collectionVariables.unset(\"cgPassword\");"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

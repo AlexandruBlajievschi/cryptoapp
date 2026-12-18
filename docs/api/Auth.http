@@ -1,0 +1,73 @@
+@backend_HostAddress = http://localhost:5123
+# Disposable local example only. Change the email for a new registration.
+@email = learner@example.test
+@password = LocalExample42!
+
+### 1. Guest profile returns 401.
+GET {{backend_HostAddress}}/api/me
+
+### 2. Keep the cookie jar enabled for all requests.
+# @name guestToken
+GET {{backend_HostAddress}}/api/auth/antiforgery
+
+### 3. Create the account (201). Repeat for duplicate email (400).
+POST {{backend_HostAddress}}/api/auth/register
+Content-Type: application/json
+RequestVerificationToken: {{guestToken.response.body.$.data.requestToken}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 4. Wrong password returns 401.
+POST {{backend_HostAddress}}/api/auth/login
+Content-Type: application/json
+RequestVerificationToken: {{guestToken.response.body.$.data.requestToken}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}-incorrect"
+}
+
+### 5. Session login (204). Inspect Set-Cookie. No Expires attribute.
+POST {{backend_HostAddress}}/api/auth/login
+Content-Type: application/json
+RequestVerificationToken: {{guestToken.response.body.$.data.requestToken}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 6. Current account (200). Note the id and email.
+GET {{backend_HostAddress}}/api/me
+
+### 7. Missing token (400). The session stays active.
+POST {{backend_HostAddress}}/api/auth/logout
+
+### 8. Fetch a new token for the signed-in user.
+# @name accountToken
+GET {{backend_HostAddress}}/api/auth/antiforgery
+
+### 9. Logout (204).
+POST {{backend_HostAddress}}/api/auth/logout
+RequestVerificationToken: {{accountToken.response.body.$.data.requestToken}}
+
+### 10. Guest again (401).
+GET {{backend_HostAddress}}/api/me
+
+### 11. Get a fresh guest token.
+# @name nextToken
+GET {{backend_HostAddress}}/api/auth/antiforgery
+
+### 12. Persistent login (204). Check Expires, then repeat steps 6–10.
+POST {{backend_HostAddress}}/api/auth/login
+Content-Type: application/json
+RequestVerificationToken: {{nextToken.response.body.$.data.requestToken}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "rememberMe": true
+}
