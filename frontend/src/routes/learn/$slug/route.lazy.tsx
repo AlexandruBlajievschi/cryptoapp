@@ -74,9 +74,24 @@ function LessonPage() {
         style={{ zIndex: 2 }}
         gap="xs"
       >
-        <Anchor component={Link} to="/learn" fw={600}>
-          ← All lessons
-        </Anchor>
+        {previous ? (
+          <Anchor
+            renderRoot={(props) => (
+              <Link
+                {...props}
+                to="/learn/$slug"
+                params={{ slug: previous.slug }}
+              />
+            )}
+            fw={600}
+          >
+            ← Previous lesson
+          </Anchor>
+        ) : (
+          <Anchor component={Link} to="/learn" fw={600}>
+            ← All lessons
+          </Anchor>
+        )}
         <Button
           variant="light"
           leftSection={<IconBooks size={18} aria-hidden />}
@@ -178,29 +193,24 @@ function LessonPage() {
                   aria-label="Lesson navigation"
                   justify="space-between"
                 >
-                  {previous && (
-                    <Anchor
+                  <Button
+                    renderRoot={(props) => <Link {...props} to="/learn" />}
+                    variant="light"
+                  >
+                    Back to all lessons
+                  </Button>
+                  {index >= 0 && !next && (
+                    <Button
                       renderRoot={(props) => (
-                        <Link
-                          {...props}
-                          to="/learn/$slug"
-                          params={{ slug: previous.slug }}
-                        />
+                        <Link {...props} to="/learn" hash="quiz" />
                       )}
-                      fw={600}
+                      color="blue.8"
+                      ml="auto"
                     >
-                      ← Previous lesson
-                      <Text
-                        component="span"
-                        display="block"
-                        size="sm"
-                        c="dimmed"
-                      >
-                        {previous.title}
-                      </Text>
-                    </Anchor>
+                      Take the quiz
+                    </Button>
                   )}
-                  {index >= 0 && next ? (
+                  {index >= 0 && next && (
                     <Anchor
                       renderRoot={(props) => (
                         <Link
@@ -222,10 +232,6 @@ function LessonPage() {
                       >
                         {next.title}
                       </Text>
-                    </Anchor>
-                  ) : (
-                    <Anchor component={Link} to="/learn" ml="auto" fw={600}>
-                      Back to lessons →
                     </Anchor>
                   )}
                 </Group>

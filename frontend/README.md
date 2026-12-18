@@ -196,9 +196,15 @@ Start the API and PostgreSQL with `make up` from the repository root. In a separ
 1. Check six numbered cards in curriculum order. Start learning opens What is crypto? and the first lesson has no Previous link.
 2. Open Blockchain from its card or reload `/learn/blockchain`. Check Lesson 2 of 6, formatted headings, example and takeaways. The bar indicates position in the curriculum. It does not store progress.
 3. Scroll to the example, open Glossary and search for Hash. Expand the definition and close with Escape. Check that the same passage remains visible.
-4. Follow Previous and Next. Risks and scams ends with Back to lessons.
+4. Check All lessons at the top of lesson one and Previous lesson on later lessons. At the bottom, Back to all lessons sits on the left. Next lesson changes to Take the quiz on the final lesson.
 5. On the Glossary tab, check 25 terms. Try `  WaLLeT  `, a missing term and clearing the search. Filtering runs locally.
 6. Visit `/learn/unknown-lesson` and return via All lessons. With a fresh page and the API offline, verify the error and retry after restarting the API.
 7. Repeat at a narrow width, check for horizontal overflow and use Tab, arrow keys and Enter to navigate.
 
 The overview and reader share TanStack Query data. The glossary loads on demand. The reader uses react-markdown with an allowlist of text elements and skips raw HTML. Lesson order comes from the API.
+
+## Quiz (CG-014.1)
+
+With the seeded backend running, open Learn → Quiz or select Take the quiz at the end of Risks and scams. Start Crypto basics. Check that Next requires a selection, change a previous answer and complete all five questions. Submit and compare the score, correct answers and explanations with the response in the Network panel. Retry should clear every selection. Back to lessons should open the lesson list.
+
+To check recovery, switch the browser offline before submitting. Restore connectivity and try again with the same answers. Attempts only live in the open quiz. Leaving the tab or reloading clears them.

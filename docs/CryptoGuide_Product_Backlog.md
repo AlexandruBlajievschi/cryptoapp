@@ -354,6 +354,29 @@ All 100 frontend unit and component tests and 26 Playwright executions passed. P
 **Status: Done. Developer acceptance confirmed 4 December 2026.**
 See section 9 for implementation and verification evidence.
 
+**CG-014.1 - Build quiz frontend (M, M)**
+
+**Status: Done. Developer confirmed manual acceptance on 18 December 2026.**
+Depends on CG-013 and CG-014. Manual checks are in frontend/README.md.
+
+- AC-01. Guests can open Quiz from Learn or the final lesson and see the title, question count and Start quiz button.
+- AC-02. Show one API question at a time with progress, one choice, Previous and Next. Keep answers editable across steps.
+- AC-03. Submit complete answers once per request. Only the server grades them.
+- AC-04. Show score, percentage, each selection, correct answer and explanation. Use text, icons and colour for feedback.
+- AC-05. Retry clears answers and results. Users can return to lessons.
+- AC-06. Show loading, validation and retry states. Keep answers on submission failure.
+- AC-07. Use Mantine, accessible labels, visible keyboard focus and responsive layouts.
+- AC-08. Cover answers, navigation, submission, recovery and results with unit, component and desktop/mobile browser tests. Run build, type, lint and formatting checks.
+
+Attempts stay in memory. Saved progress belongs to CG-018.
+
+All 107 unit and component tests and 30 desktop/mobile browser executions passed.
+Production build, type checks, lint and formatting passed. A live API check
+confirmed that retrying after an offline submission returned all five explanations.
+The original radio label excluded the card padding. Making the whole card a
+label fixed this. Browser tests click the padding and verify navigation across
+all six lessons, including the final lesson's quiz link.
+
 ### Milestone D — Accounts and progress (Sprint 3)
 
 **CG-015 — Set up local PostgreSQL and EF migrations (M, M)**

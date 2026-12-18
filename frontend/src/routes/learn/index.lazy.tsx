@@ -1,4 +1,4 @@
-import { createLazyFileRoute, Link } from '@tanstack/react-router'
+import { createLazyFileRoute, Link, useLocation } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   Button,
@@ -16,6 +16,7 @@ import {
   IconArrowRight,
   IconBook,
   IconBooks,
+  IconClipboardCheck,
   IconCoinBitcoin,
   IconCoins,
   IconExchange,
@@ -26,6 +27,7 @@ import {
 import { getLessons } from '../../api/getLessons'
 import { QueryStatus } from './-QueryStatus'
 import { Glossary } from './-Glossary'
+import { QuizPanel } from './-QuizPanel'
 
 export const Route = createLazyFileRoute('/learn/')({ component: Learn })
 
@@ -39,6 +41,16 @@ const icons: Record<string, typeof IconBook> = {
 }
 
 function Learn() {
+  const hash = useLocation({ select: (location) => location.hash })
+  const tab = hash === 'quiz' || hash === 'glossary' ? hash : 'lessons'
+  const navigate = Route.useNavigate()
+  function changeTab(value: string | null) {
+    void navigate({
+      hash: value === 'lessons' ? '' : (value ?? ''),
+      replace: true,
+      resetScroll: false,
+    })
+  }
   const lessons = useQuery({
     queryKey: ['learning', 'lessons'],
     queryFn: ({ signal }) => getLessons(signal),
@@ -86,7 +98,12 @@ function Learn() {
           )}
         </Group>
       </Paper>
-      <Tabs defaultValue="lessons" keepMounted={false}>
+      <Tabs
+        value={tab}
+        onChange={changeTab}
+        keepMounted={false}
+        styles={{ tab: { paddingInline: 8 } }}
+      >
         <Tabs.List mb="lg" aria-label="Learning resources">
           <Tabs.Tab
             value="lessons"
@@ -99,6 +116,12 @@ function Learn() {
             leftSection={<IconBooks size={18} aria-hidden />}
           >
             Glossary
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="quiz"
+            leftSection={<IconClipboardCheck size={18} aria-hidden />}
+          >
+            Quiz
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="lessons">
@@ -156,6 +179,9 @@ function Learn() {
         </Tabs.Panel>
         <Tabs.Panel value="glossary">
           <Glossary />
+        </Tabs.Panel>
+        <Tabs.Panel value="quiz">
+          <QuizPanel onBack={() => changeTab('lessons')} />
         </Tabs.Panel>
       </Tabs>
     </Stack>
