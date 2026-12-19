@@ -13,7 +13,7 @@ it('all navigation destinations work and have one active link', async ({
   const navigation = page.getByRole('navigation', { name: 'Main navigation' })
   // Act and assert: each destination is a separate visible navigation action.
   for (const destination of [
-    'Account',
+    'Log in / Register',
     'Dashboard',
     'Learn',
     'Portfolio',

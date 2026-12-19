@@ -4,7 +4,7 @@ import { bitcoin, litecoin, marketCoins } from '../../tests/support/coins'
 // All API traffic is intercepted. Browser tests never depend on the backend/provider.
 export async function arrangeMarketApi(page: Page) {
   await page.route(
-    (url) => url.pathname.startsWith('/api/'),
+    (url) => url.pathname.startsWith('/api/market/'),
     async (route) => {
       const url = new URL(route.request().url())
       if (url.pathname === '/api/market/coins') {

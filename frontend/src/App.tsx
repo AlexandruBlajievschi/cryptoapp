@@ -9,6 +9,7 @@ import {
   Text,
 } from '@mantine/core'
 import { Link, Outlet } from '@tanstack/react-router'
+import { useSession } from './lib/useSession'
 import { shellColors } from './theme'
 
 const destinations = [
@@ -43,6 +44,8 @@ function SkipLink() {
 }
 
 function App() {
+  const session = useSession()
+  const guest = session.isSuccess && session.data === null
   return (
     <Box mih="100svh" c={shellColors.text}>
       <SkipLink />
@@ -77,7 +80,9 @@ function App() {
                         }}
                       />
                     )}
-                    label={label}
+                    label={
+                      to === '/account' && guest ? 'Log in / Register' : label
+                    }
                     mih={44}
                     px={12}
                     py={8}

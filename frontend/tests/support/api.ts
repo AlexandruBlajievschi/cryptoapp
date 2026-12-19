@@ -5,7 +5,12 @@ export function mockFetch() {
   fetchMock.mockRejectedValue(
     new Error('This test did not arrange an API response.'),
   )
-  vi.stubGlobal('fetch', fetchMock)
+  // Public page tests arrange only the feature's own API calls.
+  vi.stubGlobal('fetch', (url: RequestInfo | URL, options?: RequestInit) =>
+    url === '/api/me'
+      ? Promise.resolve(new Response(null, { status: 401 }))
+      : fetchMock(url, options),
+  )
   return fetchMock
 }
 

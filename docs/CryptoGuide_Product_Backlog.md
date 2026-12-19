@@ -401,6 +401,12 @@ Newman ran all 17 requests in `docs/api/Auth.postman_collection.json` with 25 pa
 - AC: React register/login/logout flows work and display form errors without leaking internal details.
 - AC: Reload preserves appropriate authenticated session; guest navigation remains usable.
 
+**Done, 19 December 2026.** The developer accepted registration and field errors, both Remember me modes, reload, logout, expiry and guest navigation. The account screen uses the existing Identity API and refreshes the session through `GET /api/me`.
+
+The frontend build, lint and type checks passed. All 113 unit and component tests passed on rerun after a glossary timing failure. All 42 browser scenarios passed, with 12 account scenarios rerun after the final email hint. A separate Chromium check against the API and disposable PostgreSQL verified registration, duplicate email, invalid login, both cookie modes, reload and logout. See [manual checks](../frontend/README.md#accounts-cg-017).
+
+Registration previously collapsed field validation into a generic 400 message. The form now shows field errors and checks each password requirement while typing. Keep the frontend rules aligned with Identity when changing its policy.
+
 **CG-018 — Persist learning progress (M, M)**
 - AC: Signed-in user can complete a lesson/quiz and see progress after logout/login.
 - AC: Duplicate completions do not create duplicate rows; one user cannot read/change another user's progress.

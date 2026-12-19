@@ -10,6 +10,7 @@ describe('Main navigation', () => {
     // Act
     await renderPage('/')
     // Assert
+    await screen.findByRole('link', { name: 'Log in / Register' })
     const navigation = screen.getByRole('navigation', {
       name: 'Main navigation',
     })
@@ -19,7 +20,7 @@ describe('Main navigation', () => {
         .map((link) => link.textContent),
     ).toEqual([
       'Home',
-      'Account',
+      'Log in / Register',
       'Dashboard',
       'Learn',
       'Portfolio',
@@ -40,16 +41,15 @@ describe('Main navigation', () => {
     await user.tab() // Skip to content
     await user.tab() // Home
     await user.tab() // Account
-    expect(screen.getByRole('link', { name: 'Account' })).toHaveFocus()
+    expect(
+      screen.getByRole('link', { name: 'Log in / Register' }),
+    ).toHaveFocus()
     await user.keyboard('{Enter}')
     // Assert
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible()
     expect(
-      await screen.findByRole('heading', { name: 'Welcome to your account!' }),
-    ).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+      screen.getByRole('link', { name: 'Log in / Register' }),
+    ).toHaveAttribute('aria-current', 'page')
     expect(api).not.toHaveBeenCalled()
   })
 

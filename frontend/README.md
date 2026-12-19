@@ -208,3 +208,19 @@ The overview and reader share TanStack Query data. The glossary loads on demand.
 With the seeded backend running, open Learn → Quiz or select Take the quiz at the end of Risks and scams. Start Crypto basics. Check that Next requires a selection, change a previous answer and complete all five questions. Submit and compare the score, correct answers and explanations with the response in the Network panel. Retry should clear every selection. Back to lessons should open the lesson list.
 
 To check recovery, switch the browser offline before submitting. Restore connectivity and try again with the same answers. Attempts only live in the open quiz. Leaving the tab or reloading clears them.
+
+## Accounts (CG-017)
+
+Start PostgreSQL and the development API as described in [the backend README](../backend/README.md), then run `npm run dev` here. Keep the same browser host throughout the test. Vite proxies `/api` to port 5123.
+
+1. Open Learn as a guest. A 401 from `GET /api/me` is expected. Open **Log in / Register** and choose **Register**.
+2. Use a disposable email. Try `Example42` and check that four segments fill and the symbol is missing. Add `!` to turn all five segments green. Remove a character class and check that progress drops. Create account stays disabled until the email is valid, every rule passes and both passwords match. Submit matching values. Registration returns you to login with the email filled in and the password cleared.
+3. Try registering the same email, then try logging in with a wrong password. Verify friendly errors. Check the Network panel for a fresh antiforgery request before each POST.
+4. Log in with **Remember me** unchecked. Check your email on **My account**, reload and verify you remain signed in. In DevTools check that the Identity cookie is HttpOnly and expires at the end of the session. Log out and reload.
+5. Repeat with **Remember me** checked. The cookie should have a fixed expiry (seven days by default). Restart the browser using the same profile and verify the account is restored. Session restore settings can also preserve session cookies, so inspect the actual expiry.
+6. In each mode delete the Identity cookie to simulate expiry. Reload or wait up to a minute in the active tab. Verify the login form returns and public pages still work.
+7. With Vite running, stop the API and reload `/account`. Verify the retry option, restart the API and retry. Repeat the main flow using a keyboard and a narrow viewport.
+
+The checklist, progress bar and submit button share the frontend rules in `src/routes/account/-passwordRules.ts`. Update this list when changing the Identity policy. The API still validates registrations and returns field errors.
+
+Run `npm run test:e2e -- account.spec.ts` for the desktop and mobile account scenarios with mocked endpoints.

@@ -6,6 +6,7 @@ export const it = base.extend<{ checkBrowserErrors: void }>({
     async ({ page }, runScenario) => {
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
+      await page.route('**/api/me', (route) => route.fulfill({ status: 401 }))
       await runScenario()
       expect(
         errors,

@@ -1,10 +1,13 @@
 export class HttpError extends Error {
   readonly status: number
 
-  constructor(status: number) {
+  readonly errors?: Record<string, string[]>
+
+  constructor(status: number, errors?: Record<string, string[]>) {
     super(`Request failed (HTTP ${status}).`)
     this.name = 'HttpError'
     this.status = status
+    this.errors = errors
   }
 }
 
@@ -13,9 +16,13 @@ async function requestJson<T>(
   method: string,
   body?: unknown,
   signal?: AbortSignal,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
   const timeoutSignal = AbortSignal.timeout(15_000)
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...extraHeaders,
+  }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
@@ -28,7 +35,9 @@ async function requestJson<T>(
   })
 
   if (!response.ok) {
-    throw new HttpError(response.status)
+    const problem =
+      response.status === 400 ? await response.json().catch(() => null) : null
+    throw new HttpError(response.status, problem?.errors)
   }
 
   const text = await response.text()
@@ -43,8 +52,9 @@ export function postJson<T = void>(
   url: string,
   body?: unknown,
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<T> {
-  return requestJson<T>(url, 'POST', body, signal)
+  return requestJson<T>(url, 'POST', body, signal, headers)
 }
 
 export function putJson<T = void>(
