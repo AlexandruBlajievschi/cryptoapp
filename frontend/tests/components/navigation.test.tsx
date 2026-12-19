@@ -4,13 +4,13 @@ import { mockFetch } from '../support/api'
 import { renderPage } from '../support/renderPage'
 
 describe('Main navigation', () => {
-  it('shows all seven destinations and marks only the current one active', async () => {
+  it('shows six main links and a separate account action and marks only the current one active', async () => {
     // Arrange
     mockFetch()
     // Act
     await renderPage('/')
     // Assert
-    await screen.findByRole('link', { name: 'Log in / Register' })
+    await screen.findByRole('button', { name: 'Sign in' })
     const navigation = screen.getByRole('navigation', {
       name: 'Main navigation',
     })
@@ -20,12 +20,11 @@ describe('Main navigation', () => {
         .map((link) => link.textContent),
     ).toEqual([
       'Home',
-      'Log in / Register',
       'Dashboard',
       'Learn',
       'Portfolio',
-      'Premium',
       'Watchlist',
+      'Premium',
     ])
     expect(
       within(navigation).getByRole('link', { name: 'Home' }),
@@ -33,23 +32,24 @@ describe('Main navigation', () => {
     expect(navigation.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
   })
 
-  it('opens a destination using Tab and Enter', async () => {
+  it('opens the account dialog using Tab and Enter', async () => {
     // Arrange
     const api = mockFetch()
     const { user } = await renderPage('/')
     // Act
-    await user.tab() // Skip to content
-    await user.tab() // Home
-    await user.tab() // Account
-    expect(
-      screen.getByRole('link', { name: 'Log in / Register' }),
-    ).toHaveFocus()
+    screen.getByRole('link', { name: 'Premium' }).focus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus()
     await user.keyboard('{Enter}')
     // Assert
-    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeVisible()
+    const dialog = await screen.findByRole('dialog', { name: 'Account access' })
     expect(
-      screen.getByRole('link', { name: 'Log in / Register' }),
-    ).toHaveAttribute('aria-current', 'page')
+      await within(dialog).findByRole('button', { name: 'Log in' }),
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     expect(api).not.toHaveBeenCalled()
   })
 

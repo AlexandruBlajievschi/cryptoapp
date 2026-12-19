@@ -1,5 +1,6 @@
 import { createLazyFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { CoinDetailsSkeleton } from './-CoinDetailsSkeleton'
 import { IconArrowLeft } from '@tabler/icons-react'
 import {
   Alert,
@@ -7,7 +8,6 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Paper,
   SimpleGrid,
   Stack,
@@ -89,15 +89,8 @@ function CoinDetail() {
         </Paper>
       ) : (
         <>
-          {!coin && <Title order={1}>Coin details</Title>}
-          {isPending && (
-            <Paper withBorder radius="md" p="xl" role="status">
-              <Group gap="sm">
-                <Loader size="sm" aria-hidden="true" />
-                <Text>Loading coin details</Text>
-              </Group>
-            </Paper>
-          )}
+          {!coin && !isPending && <Title order={1}>Coin details</Title>}
+          {isPending && <CoinDetailsSkeleton />}
           {isError && (
             <Alert
               color="red"

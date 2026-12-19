@@ -8,7 +8,6 @@ import {
   Divider,
   Flex,
   Group,
-  Loader,
   TextInput,
   Paper,
   Stack,
@@ -16,6 +15,7 @@ import {
   Title,
 } from '@mantine/core'
 import { getMarketCoins } from '../../api/getMarketCoins'
+import { MarketTableSkeleton } from './-MarketTableSkeleton'
 import { MarketTable } from './-MarketTable'
 import { MarketFooter } from '../../components/MarketFooter'
 import { cycleMarketSort, selectMarketCoins } from './-marketView'
@@ -94,26 +94,15 @@ function Dashboard() {
           color="blue.9"
           size="md"
           radius="md"
-          loading={isFetching}
+          disabled={isPending}
+          loading={isFetching && !isPending}
           w={{ base: '100%', sm: 'auto' }}
           onClick={() => void refetch()}
         >
           Refresh prices
         </Button>
       </Flex>
-      {isPending && (
-        <Paper withBorder radius="md" p="xl" role="status">
-          <Group gap="sm" mb="xs">
-            <Loader size="sm" aria-hidden="true" />
-            <Title order={2} size="h4">
-              Loading market data
-            </Title>
-          </Group>
-          <Text c="dimmed">
-            Fetching the latest available quotes. This can take a moment.
-          </Text>
-        </Paper>
-      )}
+      {isPending && <MarketTableSkeleton rows={batchSize} />}
       {isError && (
         <Alert
           color="red"

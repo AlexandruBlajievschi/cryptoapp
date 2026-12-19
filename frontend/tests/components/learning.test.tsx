@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { mockFetch, jsonResponse, pendingResponse } from '../support/api'
 import { renderPage } from '../support/renderPage'
@@ -12,7 +12,9 @@ describe('Learning overview', () => {
     mockFetch().mockReturnValueOnce(pending.response)
     // Act
     await renderPage('/learn')
-    expect(screen.getByText(/Loading lessons/)).toBeVisible()
+    expect(
+      screen.getByRole('status', { name: 'Loading lessons' }),
+    ).toBeVisible()
     pending.finish(jsonResponse({ data: [] }))
     // Assert
     expect(await screen.findByText(/No lessons/)).toBeVisible()
@@ -53,7 +55,9 @@ describe('Learning overview', () => {
     await user.type(search, ' HAsh ')
     await user.click(screen.getByRole('button', { name: 'Hash' }))
     // Assert
-    expect(await screen.findByText('A fingerprint.')).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByText('A fingerprint.')).toBeVisible(),
+    )
     expect(api).toHaveBeenCalledTimes(2)
   })
 

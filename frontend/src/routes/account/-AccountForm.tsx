@@ -3,6 +3,8 @@ import {
   Alert,
   Button,
   Checkbox,
+  Group,
+  Modal,
   PasswordInput,
   Stack,
   TextInput,
@@ -15,7 +17,7 @@ import { sessionKey } from '../../lib/useSession'
 import { checkPassword } from './-passwordRules'
 import { PasswordRequirements } from './-PasswordRequirements'
 
-export function AccountForm() {
+export function AccountForm({ inModal = false }: { inModal?: boolean }) {
   const client = useQueryClient()
   const [registering, setRegistering] = useState(false)
   const [created, setCreated] = useState(false)
@@ -90,11 +92,49 @@ export function AccountForm() {
   return (
     <form onSubmit={handleSubmit}>
       <Stack>
-        <Title order={1}>{action}</Title>
+        {inModal ? (
+          <Group wrap="nowrap" gap={4}>
+            <Group gap={4} justify="center" flex={1} wrap="nowrap">
+              {['Log in', 'Register'].map((label, index) => {
+                const active = registering === (index === 1)
+                return (
+                  <Button
+                    key={label}
+                    type="button"
+                    aria-pressed={active}
+                    aria-label={label + ' form'}
+                    variant="subtle"
+                    size="md"
+                    px="sm"
+                    radius={0}
+                    color={active ? 'blue.9' : 'gray.7'}
+                    style={{
+                      borderBottom: active
+                        ? '3px solid var(--mantine-color-blue-7)'
+                        : '3px solid transparent',
+                    }}
+                    disabled={submit.isPending}
+                    onClick={() => {
+                      if (!active) switchForm()
+                    }}
+                  >
+                    {label}
+                  </Button>
+                )
+              })}
+            </Group>
+            <Modal.CloseButton aria-label="Close account dialog" />
+          </Group>
+        ) : (
+          <Title order={1}>{action}</Title>
+        )}
         {created && (
           <Alert color="green">Account created. Log in to continue.</Alert>
         )}
         <TextInput
+          autoFocus={inModal}
+          data-autofocus={inModal || undefined}
+          size="md"
           label="Email"
           type="email"
           autoComplete="email"
@@ -121,6 +161,7 @@ export function AccountForm() {
               error={passwordError}
             />
             <PasswordInput
+              size="md"
               label="Confirm password"
               required
               autoComplete="new-password"
@@ -134,6 +175,7 @@ export function AccountForm() {
         ) : (
           <>
             <PasswordInput
+              size="md"
               label="Password"
               required
               autoComplete="current-password"
@@ -154,17 +196,25 @@ export function AccountForm() {
               : 'Could not complete your request. Please try again.'}
           </Alert>
         )}
-        <Button type="submit" disabled={blocked} loading={submit.isPending}>
+        <Button
+          type="submit"
+          size="md"
+          color="blue.9"
+          disabled={blocked}
+          loading={submit.isPending}
+        >
           {action}
         </Button>
-        <Button
-          type="button"
-          variant="subtle"
-          disabled={submit.isPending}
-          onClick={switchForm}
-        >
-          {registering ? 'Back to login' : 'Register'}
-        </Button>
+        {!inModal && (
+          <Button
+            type="button"
+            variant="subtle"
+            disabled={submit.isPending}
+            onClick={switchForm}
+          >
+            {registering ? 'Back to login' : 'Register'}
+          </Button>
+        )}
       </Stack>
     </form>
   )

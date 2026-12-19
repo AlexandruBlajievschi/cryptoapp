@@ -1,4 +1,12 @@
-import { Alert, Button, Paper, Stack, Text, Title } from '@mantine/core'
+import {
+  Alert,
+  Button,
+  Paper,
+  Skeleton,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createLazyFileRoute } from '@tanstack/react-router'
 import { logout } from '../../api/auth'
@@ -21,7 +29,11 @@ function Account() {
   return (
     <Paper maw={440} mx="auto" p="lg" radius="md" withBorder>
       {session.isPending ? (
-        <Text role="status">Checking your session...</Text>
+        <Stack role="status" aria-label="Checking your session">
+          <Skeleton height={32} width="48%" />
+          <Skeleton height={16} width="76%" />
+          <Skeleton height={36} />
+        </Stack>
       ) : session.isError ? (
         <Alert color="red" title="Could not check your session">
           <Button

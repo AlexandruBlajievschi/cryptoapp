@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import {
   Box,
   Group,
@@ -21,6 +22,8 @@ export function PasswordRequirements({
   checks,
   error,
 }: Props) {
+  const id = useId()
+  const checksId = id + '-checks'
   const count = checks.filter((check) => check.met).length
   const total = checks.length
   const complete = count === total && !error
@@ -33,7 +36,7 @@ export function PasswordRequirements({
   return (
     <Stack gap={6}>
       <Group justify="space-between" gap={4}>
-        <Text component="label" htmlFor="new-password" size="sm" fw={500}>
+        <Text component="label" htmlFor={id} size="sm" fw={500}>
           Password
         </Text>
         <Text size="xs" fw={600} c={color} role="status">
@@ -41,15 +44,14 @@ export function PasswordRequirements({
         </Text>
       </Group>
       <PasswordInput
-        id="new-password"
+        size="md"
+        id={id}
         required
         autoComplete="new-password"
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
         error={error || (value.length > 0 && !complete)}
-        aria-describedby={
-          error ? 'new-password-error password-checks' : 'password-checks'
-        }
+        aria-describedby={error ? id + '-error ' + checksId : checksId}
       />
       <Group
         gap={6}
@@ -70,7 +72,7 @@ export function PasswordRequirements({
           />
         ))}
       </Group>
-      <Stack id="password-checks" gap={4} mt={4}>
+      <Stack id={checksId} gap={4} mt={4}>
         {checks.map(({ label, met }) => {
           const Icon = met ? IconCircleCheck : IconCircle
           return (

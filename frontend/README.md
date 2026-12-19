@@ -6,7 +6,14 @@ CG-002 provides a CryptoGuide landing shell and responsive top navigation. Dashb
 
 ## Application shell
 
-Mantine supplies the base styles through `@mantine/core/styles.css`. The app and component tests share `src/theme.ts` for typography and responsive container defaults. `src/App.tsx` renders the wrapping navigation, active route and keyboard skip link. Press Tab from a fresh page to reveal Skip to content, then Enter to focus the main region.
+Mantine supplies the base styles through `@mantine/core/styles.css`. The app and component tests share `src/theme.ts` for typography and responsive container defaults. `src/App.tsx` contains the keyboard skip link and route outlet. `src/components/AppHeader.tsx` shows inline links on desktop and a menu drawer below 62em. Sign in opens the shared login and registration form in a React portal. The account icon opens `/account`, which also supports direct guest visits. Press Tab from a fresh page to reveal Skip to content, then Enter to focus the main region.
+
+### Loading and navigation checks (CG-017.1)
+
+1. Visit Home and Dashboard. The scrollbar gutter stays reserved so the header remains aligned. Open Sign in, switch to Register and close with Escape, the close button or the backdrop. The URL and page state should stay intact. At 320px the menu opens in a drawer. Verify Escape closes it, selecting a link navigates and the account action stays on the right.
+2. Throttle the network in DevTools and reload Dashboard, a coin, Learn and Account. Open a lesson, glossary and quiz. Each initial request should show a matching placeholder until data arrives. There is no timer, so fast responses can finish before the browser paints the placeholder.
+3. Refresh prices with a table visible. The table should remain usable. Return from a coin within the 60-second cache window and check that cached rows appear immediately. Scrolling appends ten rows at a time without fetching more prices.
+4. Emulate reduced motion and confirm the Mantine skeletons stop pulsing. Loading content appears directly without a separate fade.
 
 ## Prerequisites
 
@@ -213,10 +220,10 @@ To check recovery, switch the browser offline before submitting. Restore connect
 
 Start PostgreSQL and the development API as described in [the backend README](../backend/README.md), then run `npm run dev` here. Keep the same browser host throughout the test. Vite proxies `/api` to port 5123.
 
-1. Open Learn as a guest. A 401 from `GET /api/me` is expected. Open **Log in / Register** and choose **Register**.
+1. Open Learn as a guest. A 401 from `GET /api/me` is expected. Open **Sign in** and choose **Register**.
 2. Use a disposable email. Try `Example42` and check that four segments fill and the symbol is missing. Add `!` to turn all five segments green. Remove a character class and check that progress drops. Create account stays disabled until the email is valid, every rule passes and both passwords match. Submit matching values. Registration returns you to login with the email filled in and the password cleared.
 3. Try registering the same email, then try logging in with a wrong password. Verify friendly errors. Check the Network panel for a fresh antiforgery request before each POST.
-4. Log in with **Remember me** unchecked. Check your email on **My account**, reload and verify you remain signed in. In DevTools check that the Identity cookie is HttpOnly and expires at the end of the session. Log out and reload.
+4. Log in with **Remember me** unchecked. Verify the dialog closes on the original page. Click the account icon and check your email on **My account**, reload and verify you remain signed in. In DevTools check that the Identity cookie is HttpOnly and expires at the end of the session. Log out and reload.
 5. Repeat with **Remember me** checked. The cookie should have a fixed expiry (seven days by default). Restart the browser using the same profile and verify the account is restored. Session restore settings can also preserve session cookies, so inspect the actual expiry.
 6. In each mode delete the Identity cookie to simulate expiry. Reload or wait up to a minute in the active tab. Verify the login form returns and public pages still work.
 7. With Vite running, stop the API and reload `/account`. Verify the retry option, restart the API and retry. Repeat the main flow using a keyboard and a narrow viewport.

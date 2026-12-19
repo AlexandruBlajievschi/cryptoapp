@@ -407,6 +407,16 @@ The frontend build, lint and type checks passed. All 113 unit and component test
 
 Registration previously collapsed field validation into a generic 400 message. The form now shows field errors and checks each password requirement while typing. Keep the frontend rules aligned with Identity when changing its policy.
 
+**CG-017.1 — Polish the app header and loading states (S, S)**
+
+Depends on CG-017. **Done, 19 December 2026.** The developer confirmed manual acceptance. All 26 navigation and account browser checks passed again after the final Mantine contrast adjustment. Manual checks are in [the frontend guide](../frontend/README.md#loading-and-navigation-checks-cg-0171).
+
+- AC: Place Sign in or the account icon at the right edge of the header content. Use a keyboard-accessible drawer on narrow screens. Keep the stable scrollbar gutter across pages. Open login and registration in a portal over the current page and retain its state on dismissal or successful login.
+- AC: Show accessible skeletons immediately for initial market, coin, learning and session requests. Respect reduced motion, keep cached data visible and preserve error recovery.
+- AC: Preserve ten-row batches, full-snapshot search and sorting, and reuse of market data when returning from coin details.
+
+The production build, lint, test type checks, 113 unit/component tests and 48 browser scenarios passed. A separate Chromium test against the API and disposable PostgreSQL verified portal registration, login failure, successful login preserving a glossary search, and logout. In a local Chromium comparison before the portal and gutter revision using 50 simulated quotes and 33 cached returns per build, the median time from clicking Back to market to inserting rows was 13.2 ms before and 14.4 ms after. The 90th percentile was 19.9 ms before and 18.8 ms after. Each session requested the market snapshot once.
+
 **CG-018 — Persist learning progress (M, M)**
 - AC: Signed-in user can complete a lesson/quiz and see progress after logout/login.
 - AC: Duplicate completions do not create duplicate rows; one user cannot read/change another user's progress.

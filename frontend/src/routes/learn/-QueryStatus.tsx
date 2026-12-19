@@ -1,19 +1,18 @@
-import { Alert, Button, Skeleton, Stack, Text } from '@mantine/core'
+import { Alert, Button, Stack } from '@mantine/core'
 import type { UseQueryResult } from '@tanstack/react-query'
+import { LearningSkeleton, type LearningSection } from './-LearningSkeleton'
 
 export function QueryStatus({
   query,
   label,
 }: {
   query: UseQueryResult
-  label: string
+  label: LearningSection
 }) {
   if (query.isPending)
     return (
-      <Stack role="status" gap="sm">
-        <Text>Loading {label}…</Text>
-        <Skeleton height={64} />
-        <Skeleton height={64} />
+      <Stack role="status" aria-label={'Loading ' + label} gap="sm">
+        <LearningSkeleton section={label} />
       </Stack>
     )
   if (query.isError)

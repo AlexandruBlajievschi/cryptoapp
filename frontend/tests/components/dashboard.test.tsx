@@ -11,7 +11,7 @@ function displayedCoinNames() {
 }
 
 describe('Dashboard: loading and failures', () => {
-  it('shows a loading message until market prices arrive', async () => {
+  it('shows a skeleton until market prices arrive', async () => {
     // Arrange
     const api = mockFetch()
     const request = pendingResponse()
@@ -22,7 +22,7 @@ describe('Dashboard: loading and failures', () => {
 
     // Assert
     expect(
-      screen.getByRole('heading', { name: 'Loading market data' }),
+      screen.getByRole('status', { name: 'Loading market data' }),
     ).toBeVisible()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     await act(async () => {

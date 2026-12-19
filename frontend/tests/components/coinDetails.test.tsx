@@ -13,7 +13,9 @@ describe('Coin details', () => {
     // Act
     await renderPage('/coins/1')
     // Assert
-    expect(screen.getByText('Loading coin details')).toBeVisible()
+    expect(
+      screen.getByRole('status', { name: 'Loading coin details' }),
+    ).toBeVisible()
     await act(async () => {
       request.finish(jsonResponse({ data: bitcoin }))
     })
@@ -194,7 +196,9 @@ describe('Coin details', () => {
     })
 
     // Assert: each URL has its own data, including while its request is pending.
-    expect(screen.getByText('Loading coin details')).toBeVisible()
+    expect(
+      screen.getByRole('status', { name: 'Loading coin details' }),
+    ).toBeVisible()
     expect(
       screen.queryByRole('heading', { name: 'Bitcoin' }),
     ).not.toBeInTheDocument()

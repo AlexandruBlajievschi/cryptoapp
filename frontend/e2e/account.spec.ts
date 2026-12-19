@@ -44,11 +44,12 @@ for (const rememberMe of [false, true]) {
         })
       }
 
-      await page.goto('/account')
+      await page.goto('/')
       const button = (name: string) =>
         page.getByRole('button', { name, exact: true })
       const secret = page.getByLabel(/^Password/)
-      await button('Register').click()
+      await button('Sign in').click()
+      await button('Register form').click()
       await page.getByLabel('Email').fill(email)
       await secret.fill(password)
       await page.getByLabel('Confirm password').fill('different')
@@ -65,6 +66,9 @@ for (const rememberMe of [false, true]) {
       if (rememberMe) await page.getByLabel('Remember me').check()
       await secret.fill(password)
       await button('Log in').click()
+      await expect(page.getByRole('dialog')).toBeHidden()
+      await expect(page).toHaveURL('/')
+      await page.getByRole('link', { name: 'Account' }).click()
       await expect(page.getByText(email)).toBeVisible()
       await expect(page.getByRole('link', { name: 'Account' })).toBeVisible()
       await page.reload()
@@ -72,9 +76,7 @@ for (const rememberMe of [false, true]) {
       await expect(button('Log in')).toBeVisible()
       expect(token).toBe(3)
       await page.reload()
-      await expect(
-        page.getByRole('link', { name: 'Log in / Register' }),
-      ).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
     },
   )
 }

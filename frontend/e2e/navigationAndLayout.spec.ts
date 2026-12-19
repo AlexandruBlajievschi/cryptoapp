@@ -10,10 +10,11 @@ it('all navigation destinations work and have one active link', async ({
 }) => {
   // Arrange
   await page.goto('/')
-  const navigation = page.getByRole('navigation', { name: 'Main navigation' })
-  // Act and assert: each destination is a separate visible navigation action.
+  const burger = page.getByRole('button', { name: 'Open navigation' })
+  const drawer = page.getByRole('dialog')
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  const mobile = await burger.isVisible()
   for (const destination of [
-    'Log in / Register',
     'Dashboard',
     'Learn',
     'Portfolio',
@@ -21,14 +22,93 @@ it('all navigation destinations work and have one active link', async ({
     'Watchlist',
     'Home',
   ]) {
-    await navigation
-      .getByRole('link', { name: destination, exact: true })
-      .click()
-    await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1)
+    if (mobile) await burger.click()
+    const link = page.getByRole('link', { name: destination, exact: true })
+    await link.click()
+    if (mobile) {
+      await expect(drawer).toBeHidden()
+      await burger.click()
+    }
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await page.mouse.move(0, 0)
+    const colors = await link.evaluate((element) => {
+      const { color, backgroundColor } = getComputedStyle(element)
+      return { color, backgroundColor }
+    })
+    expect(colors.color).not.toBe(colors.backgroundColor)
     await expect(
-      navigation.getByRole('link', { name: destination, exact: true }),
-    ).toHaveAttribute('aria-current', 'page')
+      page
+        .getByRole('navigation', { name: 'Main navigation' })
+        .locator('[aria-current="page"]'),
+    ).toHaveCount(1)
+    if (mobile) {
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+    }
   }
+})
+
+it('fills the header and puts Sign in at the right edge on short pages', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const signIn = page.getByRole('button', { name: 'Sign in' })
+  await expect(signIn).toBeVisible()
+  const header = page.getByRole('banner')
+  const width = await page.evaluate(() => document.body.clientWidth)
+  expect(await header.evaluate((el) => el.getBoundingClientRect().width)).toBe(
+    width,
+  )
+  expect(
+    await page.evaluate(
+      () => getComputedStyle(document.documentElement).scrollbarGutter,
+    ),
+  ).toBe('stable')
+  const content = await page.getByRole('heading', { level: 1 }).boundingBox()
+  const action = await signIn.boundingBox()
+  expect(
+    Math.abs(action!.x + action!.width - content!.x - content!.width),
+  ).toBeLessThan(2)
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width)
+})
+
+it('keeps the session check and market skeletons visible only until data arrives', async ({
+  page,
+}) => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      await pending
+      await route.fallback()
+    },
+  )
+  await page.goto('/dashboard')
+  const skeleton = page.getByRole('status', { name: 'Loading market data' })
+  await expect(skeleton).toBeVisible()
+  const placeholder = skeleton.locator('.mantine-Skeleton-root').first()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(placeholder).not.toHaveAttribute('data-animate')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(placeholder).toHaveAttribute('data-animate')
+  await expect(
+    page.getByRole('status', { name: 'Checking session' }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true)
+  release()
+  await expect(page.getByRole('link', { name: 'Bitcoin' })).toBeVisible()
+  await expect(skeleton).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
 it('keyboard users can skip navigation and see their focus', async ({
@@ -96,6 +176,8 @@ it('an unknown page can recover through Home', async ({ page }) => {
     page.getByRole('heading', { name: '404 - Page Not Found' }),
   ).toBeVisible()
   // Act
+  const burger = page.getByRole('button', { name: 'Open navigation' })
+  if (await burger.isVisible()) await burger.click()
   await page.getByRole('link', { name: 'Home', exact: true }).click()
   // Assert
   await expect(
@@ -103,4 +185,42 @@ it('an unknown page can recover through Home', async ({ page }) => {
       name: 'Welcome to the Crypto Guide application',
     }),
   ).toBeVisible()
+})
+
+it('opens a portal and preserves the market view when dismissed', async ({
+  page,
+}) => {
+  await page.goto('/dashboard')
+  const search = page.getByRole('textbox', { name: 'Search coins' })
+  await search.fill('bit')
+  const signIn = page.getByRole('button', { name: 'Sign in' })
+  const dialog = page.getByRole('dialog', { name: 'Account access' })
+  const before = await signIn.boundingBox()
+  await signIn.click()
+  await expect(dialog).toBeVisible()
+  expect(await dialog.evaluate((el) => !el.closest('#root'))).toBe(true)
+  await expect(dialog.getByLabel('Email')).toBeFocused()
+  await expect(page).toHaveURL(/dashboard$/)
+  const during = await signIn.boundingBox()
+  expect(during!.x).toBeCloseTo(before!.x, 0)
+  await dialog.getByRole('button', { name: 'Register form' }).click()
+  await expect(dialog.getByLabel('Confirm password')).toBeVisible()
+  expect((await dialog.boundingBox())!.x).toBeGreaterThan(0)
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await dialog.getByRole('button', { name: 'Log in form' }).click()
+  await expect(dialog.getByLabel('Remember me')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(signIn).toBeFocused()
+  await signIn.click()
+  await dialog.getByRole('button', { name: 'Close account dialog' }).click()
+  await expect(dialog).toBeHidden()
+  await signIn.click()
+  await expect(dialog).toBeVisible()
+  await page.mouse.click(3, 3)
+  await expect(dialog).toBeHidden()
+  await expect(search).toHaveValue('bit')
+  await expect(page.getByRole('link', { name: 'Bitcoin' })).toBeVisible()
 })

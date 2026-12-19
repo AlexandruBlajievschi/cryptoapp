@@ -16,7 +16,9 @@ describe('Quiz', () => {
       .mockResolvedValueOnce(jsonResponse({ data: quiz }))
     const { user } = await renderPage('/learn')
     await user.click(screen.getByRole('tab', { name: 'Quiz' }))
-    expect(await screen.findByText(/Loading quiz/)).toBeVisible()
+    expect(
+      await screen.findByRole('status', { name: 'Loading quiz' }),
+    ).toBeVisible()
     pending.finish(jsonResponse({}, 503))
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(await screen.findByText(quiz.title)).toBeVisible()
