@@ -239,3 +239,14 @@ Start PostgreSQL and the development API as described in [the backend README](..
 The checklist, progress bar and submit button share the frontend rules in `src/routes/account/-passwordRules.ts`. Update this list when changing the Identity policy. The API still validates registrations and returns field errors.
 
 Run `npm run test:e2e -- account.spec.ts` for the desktop and mobile account scenarios with mocked endpoints.
+
+## Watchlist (CG-021)
+
+Run `make up` from the repository root with the usual market API configuration. Use test accounts. Live saves validate the coin with CoinMarketCap and can use API quota.
+
+1. While signed out, open `/watchlist` and check for the sign-in prompt. Visit `/coins/1` and use **Sign in to save**. Logging in should keep you on Bitcoin.
+2. Select **Add to watchlist**. Verify the button changes to **Remove from watchlist**. On narrow screens the labels are **Save** and **Remove**. Check that **Refresh price** stays beside the button in both states. Open **Watchlist** from the main navigation, check the count, price, 24-hour change and timestamp, then refresh prices. A fresh request can return the same price.
+3. Reload and sign out. A different account should see only its own list. Sign back in with the first account and verify Bitcoin remains saved.
+4. Open Bitcoin from the list and remove it on the coin page. Save it again and remove it from the list. Removing the last coin should show the empty state.
+5. Save ten distinct coins. On an eleventh coin, verify the full message and **Manage watchlist** link. Remove one and check that the eleventh can now be saved.
+6. With a saved coin, block `*/api/market/coins*` in browser developer tools and reload the watchlist. Verify removal remains available. Unblock requests and select **Refresh prices** to recover. Repeat the main flow on a narrow screen.

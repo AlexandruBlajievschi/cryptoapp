@@ -77,6 +77,7 @@ export function patchJson<T = void>(
 export function deleteJson<T = void>(
   url: string,
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<T> {
-  return requestJson<T>(url, 'DELETE', undefined, signal)
+  return requestJson<T>(url, 'DELETE', undefined, signal, headers)
 }

@@ -447,6 +447,10 @@ All 149 backend tests passed against the test fixtures, including seven watchlis
 - AC: From a coin page user can save/unsave the coin; Watchlist page lists current quotes.
 - AC: Sign-in needed and watchlist-full states are clearly shown; saved items persist across sessions.
 
+**Done, 20 December 2026.** The developer confirmed [manual acceptance](../frontend/README.md#watchlist-cg-021). Coin pages support saving and removal. The watchlist displays quotes, capacity, sign-in prompts and retry controls. Each account loads its saved list from the API.
+
+All 122 frontend tests and 52 browser checks passed. A separate browser check verified login, reload and removal against the API and disposable PostgreSQL with a seeded item and simulated quote. Matching foreground and background colors hid labels, and the longer removal label pushed Refresh price onto a second row on mobile. Browser tests now check rendered colors and button positions before and after saving.
+
 **CG-022 — Integrate Alternative.me sentiment endpoint (S, S)**
 - AC: Backend returns score, classification and timestamp from `GET https://api.alternative.me/fng/`.
 - AC: Unavailable provider leads to controlled missing-data response, not a failed dashboard.

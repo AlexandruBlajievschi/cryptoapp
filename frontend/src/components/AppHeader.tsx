@@ -109,7 +109,7 @@ function AccountLink() {
   return <SignInButton />
 }
 
-function SignInButton() {
+export function SignInButton({ label = 'Sign in' }: { label?: string }) {
   const [opened, setOpened] = useState(false)
   return (
     <>
@@ -123,7 +123,7 @@ function SignInButton() {
         aria-haspopup="dialog"
         onClick={() => setOpened(true)}
       >
-        Sign in
+        {label}
       </Button>
       <Modal.Root
         opened={opened}

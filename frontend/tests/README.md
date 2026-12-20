@@ -86,8 +86,9 @@ The final coverage review added successful coin refresh, switching coins while t
 | API request functions and HTTP helper                  | Success/failure contracts, all HTTP methods, JSON parsing/body handling, cancellation and timeout                                              |
 | Formatting and search/sort helpers                     | Boundary values, alphabetical/numeric ordering, reset cycles, immutable inputs and refreshed snapshots                                         |
 | Responsive styles and keyboard access                  | Desktop/mobile viewport fit, visible focus, skip link, sorting keys and keyboard table scrolling                                               |
-| Account, Portfolio, Premium and Watchlist placeholders | Navigation coverage; feature behavior will need tests when implemented                                                                         |
+| Watchlist | Guest prompts, account changes, saving and removal, capacity conflicts, quote fallback and retries in `components/watchlist.test.tsx`. Sign-in through removal at both widths in `../e2e/watchlist.spec.ts`. |
+| Portfolio and Premium placeholders | Navigation coverage |
 
 The old `tests/marketView.test.mjs` has been replaced by the readable Vitest search/sort file above. The former Node TypeScript-stripping command is no longer needed. Test files have their own TypeScript configuration, so Node/test globals do not enter the application configuration.
 
-These tests verify the implemented frontend with controlled API responses. They do not prove live-provider availability, backend/database correctness or future account/portfolio/watchlist behavior. The placeholder screens receive navigation coverage; add behavior tests as those features are implemented. Keep a separate manual real-backend smoke check when accepting an integration change.
+These tests use controlled API responses. Check the real backend separately when accepting an integration change. See the [watchlist manual checks](../README.md#watchlist-cg-021).

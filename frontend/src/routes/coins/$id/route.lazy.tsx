@@ -15,6 +15,7 @@ import {
   Title,
 } from '@mantine/core'
 import { MarketFooter } from '../../../components/MarketFooter'
+import { WatchlistButton } from '../../../components/WatchlistButton'
 import { getMarketCoin } from '../../../api/getMarketCoin'
 import { HttpError } from '../../../lib/http'
 import {
@@ -126,13 +127,16 @@ function CoinDetail() {
                     {coin.symbol}
                   </Badge>
                 </Stack>
-                <Button
-                  color="blue.9"
-                  loading={isFetching}
-                  onClick={() => void refetch()}
-                >
-                  Refresh price
-                </Button>
+                <Group align="start" gap="sm">
+                  <WatchlistButton key={coin.id} coinId={coin.id} />
+                  <Button
+                    color="blue.9"
+                    loading={isFetching}
+                    onClick={() => void refetch()}
+                  >
+                    Refresh price
+                  </Button>
+                </Group>
               </Group>
               {isFetching && (
                 <Text role="status" size="sm" c="blue.9">
