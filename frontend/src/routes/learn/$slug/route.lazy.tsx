@@ -17,6 +17,7 @@ import {
 import { IconBooks } from '@tabler/icons-react'
 import Markdown from 'react-markdown'
 import { HttpError } from '../../../lib/http'
+import { LessonCompletion } from '../-LessonCompletion'
 import { Glossary } from '../-Glossary'
 import { QueryStatus } from '../-QueryStatus'
 import { getLesson } from '../../../api/getLesson'
@@ -188,6 +189,7 @@ function LessonPage() {
                   </Markdown>
                 </Stack>
                 <Divider />
+                <LessonCompletion key={lesson.data.id} lessonId={lesson.data.id} />
                 <Group
                   component="nav"
                   aria-label="Lesson navigation"

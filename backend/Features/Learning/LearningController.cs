@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
 using backend.Controllers;
 using backend.Features.Learning.SubmitQuiz;
 using Microsoft.AspNetCore.Mvc;
@@ -56,8 +58,17 @@ public class LearningController : BaseApiController
 
     [HttpPost("quizzes/{quizId:int}/submissions")]
     public async Task<IActionResult> SubmitQuiz([FromRoute] int quizId, [FromBody] SubmitQuizRequest request,
+        [FromServices] ProgressService progress, [FromServices] IAntiforgery antiforgery,
         CancellationToken cancellationToken)
     {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            if (userId is null) return Unauthorized();
+            if (!await antiforgery.IsRequestValidAsync(HttpContext))
+                return Problem(statusCode: 400, title: "Invalid antiforgery token.");
+        }
+
         var quiz = await _learningService.GetQuizForSubmissionAsync(cancellationToken, quizId);
         if (quiz is null)
         {
@@ -74,6 +85,10 @@ public class LearningController : BaseApiController
             });
         }
 
-        return Ok(new { data = QuizGrader.Grade(quiz, request) });
+        var result = QuizGrader.Grade(quiz, request);
+        if (User.Identity?.IsAuthenticated == true && userId is not null)
+            await progress.CompleteQuizAsync(userId, quizId, cancellationToken);
+
+        return Ok(new { data = result });
     }
 }

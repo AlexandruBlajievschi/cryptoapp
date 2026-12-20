@@ -1,13 +1,17 @@
+import { antiforgeryHeaders } from './auth'
 import { postJson } from '../lib/http'
 import type { Quiz, QuizAnswer, QuizResult } from '../types/learning'
 
 export async function submitQuiz(
   quiz: Quiz,
   answers: QuizAnswer[],
+  signedIn = false,
 ): Promise<QuizResult> {
   const response = await postJson<{ data: QuizResult }>(
     '/api/learning/quizzes/' + quiz.id + '/submissions',
     { answers },
+    undefined,
+    signedIn ? await antiforgeryHeaders() : undefined,
   )
   const result = response?.data
   if (

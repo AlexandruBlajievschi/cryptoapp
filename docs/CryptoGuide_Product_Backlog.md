@@ -421,6 +421,10 @@ The production build, lint, test type checks, 113 unit/component tests and 48 br
 - AC: Signed-in user can complete a lesson/quiz and see progress after logout/login.
 - AC: Duplicate completions do not create duplicate rows; one user cannot read/change another user's progress.
 
+**Done, 20 December 2026.** The developer confirmed manual acceptance. Signed-in readers explicitly complete lessons. Any valid graded quiz submission counts, including a zero score. Only the first completion time is stored per account and item. Guests can practise without saving.
+
+The backend suite passed 138 tests, including concurrent retries, two-account isolation, antiforgery and re-login against disposable PostgreSQL. EF reported no pending model changes. The frontend build, test type checks, lint, 115 unit/component tests and 50 browser checks passed. A separate Chromium run against the API and disposable PostgreSQL verified both completions, a fresh second account and restoration after signing back in. The navigation test now supplies its own lesson fixture because visiting Learn previously sent a request to an unavailable local API. See [manual checks](../frontend/README.md#saved-learning-progress-cg-018) and [API examples](api/Learning.http).
+
 ### Milestone E — Watchlists and sentiment (Sprint 4)
 
 **CG-019 — Persist default watchlist (M, S)**

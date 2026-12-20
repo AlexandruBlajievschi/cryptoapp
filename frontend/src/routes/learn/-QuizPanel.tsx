@@ -16,6 +16,7 @@ import { submitQuiz } from '../../api/submitQuiz'
 import { HttpError } from '../../lib/http'
 import type { Quiz, QuizAnswer } from '../../types/learning'
 import { collectAnswers } from './-quizAnswers'
+import { useProgress } from './-useProgress'
 import { QuizResults } from './-QuizResults'
 import { QueryStatus } from './-QueryStatus'
 
@@ -40,8 +41,13 @@ function focusQuestion(node: HTMLHeadingElement | null) {
 function QuizAttempt({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
   const [index, setIndex] = useState<number | null>(null)
   const [selections, setSelections] = useState<Record<number, number>>({})
+  const { userId, progress, refresh } = useProgress()
+  const completed = progress.data?.completedQuizIds.includes(quiz.id)
   const submission = useMutation({
-    mutationFn: (answers: QuizAnswer[]) => submitQuiz(quiz, answers),
+    mutationFn: (answers: QuizAnswer[]) => submitQuiz(quiz, answers, !!userId),
+    onSuccess: () => {
+      void refresh()
+    },
     // Show retry immediately if offline, instead of queuing an attempt.
     networkMode: 'always',
     retry: false,
@@ -59,6 +65,11 @@ function QuizAttempt({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
       <Paper withBorder radius="md" p="lg">
         <Stack align="flex-start">
           <Title order={2}>{quiz.title}</Title>
+          {completed && (
+            <Text fw={700} c="teal.8">
+              Quiz completed
+            </Text>
+          )}
           <Text>
             {count} questions. Choose one answer per question and get feedback
             after you submit.
@@ -72,12 +83,19 @@ function QuizAttempt({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
 
   if (submission.data)
     return (
-      <QuizResults
-        quiz={quiz}
-        result={submission.data}
-        onRetry={start}
-        onBack={onBack}
-      />
+      <>
+        {completed && (
+          <Text role="status" fw={700} c="teal.8">
+            Quiz completed
+          </Text>
+        )}
+        <QuizResults
+          quiz={quiz}
+          result={submission.data}
+          onRetry={start}
+          onBack={onBack}
+        />
+      </>
     )
 
   const question = quiz.questions[index]

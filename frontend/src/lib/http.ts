@@ -61,8 +61,9 @@ export function putJson<T = void>(
   url: string,
   body?: unknown,
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<T> {
-  return requestJson<T>(url, 'PUT', body, signal)
+  return requestJson<T>(url, 'PUT', body, signal, headers)
 }
 
 export function patchJson<T = void>(

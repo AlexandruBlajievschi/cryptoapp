@@ -186,7 +186,7 @@ The response contains `data.quizId`, `correctAnswers`, `totalQuestions` and
 ordered `answers` feedback. Each feedback item includes the question ID, selected
 and correct option IDs, correctness and the educational explanation. The score
 is a count out of the total (for example 4 out of 5). Guests can submit repeatedly;
-this ticket does not persist attempts or learning progress (CG-018).
+only signed-in submissions save completion. Individual attempts remain transient.
 
 The existing Learning controller/service handles routes and EF queries.
 `SubmitQuiz/SubmitQuizRequestValidator` validates against the loaded quiz, so the
@@ -198,6 +198,22 @@ the small question/option graph.
 Use [Learning.http](../docs/api/Learning.http) for manual checks. Automated tests
 cover grading, validation, PostgreSQL endpoint responses, answer-key exclusion,
 malformed JSON, score tampering and OpenAPI routes.
+
+### Learning progress (CG-018)
+
+Apply the AddLearningProgress migration using [the PostgreSQL guide](../docs/Local_PostgreSQL.md).
+With cookies enabled, follow [Learning.http](../docs/api/Learning.http). GET requests
+and the lesson PUT have no body. Refresh the antiforgery token after each login.
+
+- `GET /api/me/progress` returns 200 with `data.completedLessonIds` and
+  `data.completedQuizIds` in ascending ID order. A new account has two empty arrays.
+- `PUT /api/me/progress/lessons/{lessonId}` returns 204 on first and repeated
+  completion or 404 for an unknown lesson. Both progress endpoints require login (401).
+- Signed-in lesson writes and quiz submissions require the antiforgery cookie
+  and request header (400 if missing). A graded submission counts even at zero
+  correct. Invalid answers never create a completion. Guest quizzes remain public.
+- PostgreSQL keeps the first UTC timestamp per account and item. Identity supplies
+  the owner. Deleting the account or content cascades to its completion rows.
 
 ### Account authentication (CG-016)
 

@@ -138,6 +138,47 @@ async function serveLearning(page: Page) {
   })
 }
 
+it('retries a failed lesson save and restores completion after reload', async ({
+  page,
+}) => {
+  await serveLearning(page)
+  let attempts = 0
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ json: { data: { id: 'A' } } }),
+  )
+  await page.route('**/api/auth/antiforgery', (route) =>
+    route.fulfill({
+      json: { data: { headerName: 'X-Test', requestToken: 'token' } },
+    }),
+  )
+  await page.route('**/api/me/progress', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          completedLessonIds: attempts >= 2 ? [lessons[0].id] : [],
+          completedQuizIds: [],
+        },
+      },
+    }),
+  )
+  await page.route('**/api/me/progress/lessons/' + lessons[0].id, (route) => {
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().headers()['x-test']).toBe('token')
+    return route.fulfill({ status: ++attempts === 1 ? 503 : 204 })
+  })
+  await page.goto('/learn/' + lessons[0].slug)
+  const save = page.getByRole('button', { name: 'Mark as completed' })
+  await save.click()
+  await expect(page.getByText(/Could not save your progress/)).toBeVisible()
+  await save.click()
+  await expect(page.getByText('Lesson completed')).toBeVisible()
+  await page.getByRole('link', { name: 'Back to all lessons' }).click()
+  await expect(page.getByText('1 of 6 lessons completed')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/Lesson 01 · Completed/i)).toBeVisible()
+  await expectPageFits(page)
+})
+
 async function expectPageFits(page: Page) {
   expect(
     await page.evaluate(

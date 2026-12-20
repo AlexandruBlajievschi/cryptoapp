@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218172622_AddAccountIdentity";
+    public override string LastMigrationId => "20261220120544_AddLearningProgress";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -367,6 +367,42 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("QuizQuestions");
             });
 
+        modelBuilder.Entity("backend.Features.Learning.Entities.UserLessonProgress", b =>
+            {
+                b.Property<string>("UserId")
+                    .HasColumnType("text");
+
+                b.Property<int>("LessonId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("CompletedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("UserId", "LessonId");
+
+                b.HasIndex("LessonId");
+
+                b.ToTable("LessonProgress");
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.UserQuizProgress", b =>
+            {
+                b.Property<string>("UserId")
+                    .HasColumnType("text");
+
+                b.Property<int>("QuizId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("CompletedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("UserId", "QuizId");
+
+                b.HasIndex("QuizId");
+
+                b.ToTable("QuizProgress");
+            });
+
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
             {
                 b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -432,6 +468,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("backend.Features.Learning.Entities.Quiz", null)
                     .WithMany("Questions")
                     .HasForeignKey("QuizId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.UserLessonProgress", b =>
+            {
+                b.HasOne("backend.Features.Learning.Entities.Lesson", null)
+                    .WithMany()
+                    .HasForeignKey("LessonId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("backend.Features.Auth.Entities.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Learning.Entities.UserQuizProgress", b =>
+            {
+                b.HasOne("backend.Features.Learning.Entities.Quiz", null)
+                    .WithMany()
+                    .HasForeignKey("QuizId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("backend.Features.Auth.Entities.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -17,13 +17,20 @@ export async function getCurrentUser(signal?: AbortSignal) {
   }
 }
 
-async function postAuth(action: string, body?: Credentials) {
+export async function antiforgeryHeaders() {
   // A token belongs to the identity that requested it, which changes on login.
   const { data } = await getJson<{ data: Antiforgery }>('/api/auth/antiforgery')
   if (!data?.headerName || !data.requestToken) throw new Error('Missing token')
-  return postJson('/api/auth/' + action, body, undefined, {
-    [data.headerName]: data.requestToken,
-  })
+  return { [data.headerName]: data.requestToken }
+}
+
+async function postAuth(action: string, body?: Credentials) {
+  return postJson(
+    '/api/auth/' + action,
+    body,
+    undefined,
+    await antiforgeryHeaders(),
+  )
 }
 
 export function register(credentials: Credentials) {

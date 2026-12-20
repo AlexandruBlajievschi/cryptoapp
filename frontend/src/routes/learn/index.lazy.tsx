@@ -5,6 +5,7 @@ import {
   Group,
   NavLink,
   Paper,
+  Progress,
   SimpleGrid,
   Stack,
   Tabs,
@@ -27,6 +28,7 @@ import {
 import { getLessons } from '../../api/getLessons'
 import { QueryStatus } from './-QueryStatus'
 import { Glossary } from './-Glossary'
+import { useProgress } from './-useProgress'
 import { QuizPanel } from './-QuizPanel'
 
 export const Route = createLazyFileRoute('/learn/')({ component: Learn })
@@ -60,6 +62,10 @@ function Learn() {
     retry: false,
   })
   const first = lessons.data?.[0]
+  const { progress, guest } = useProgress()
+  const completed = new Set(progress.data?.completedLessonIds)
+  const count =
+    lessons.data?.filter((item) => completed.has(item.id)).length ?? 0
   return (
     <Stack gap="lg" c="dark.8">
       <Paper
@@ -97,6 +103,31 @@ function Learn() {
             </Button>
           )}
         </Group>
+        {guest && (
+          <Text mt="md" size="sm">
+            Sign in to save your progress.
+          </Text>
+        )}
+        {progress.isError ? (
+          <Button
+            mt="md"
+            variant="light"
+            onClick={() => void progress.refetch()}
+          >
+            Retry loading progress
+          </Button>
+        ) : progress.data && lessons.data?.length ? (
+          <Stack gap="xs" mt="md">
+            <Text fw={600}>
+              {count} of {lessons.data.length} lessons completed
+            </Text>
+            <Progress
+              aria-label="Lessons completed"
+              color="teal.8"
+              value={(100 * count) / lessons.data.length}
+            />
+          </Stack>
+        ) : null}
       </Paper>
       <Tabs
         value={tab}
@@ -165,6 +196,7 @@ function Learn() {
                           lts={1}
                         >
                           Lesson {String(index + 1).padStart(2, '0')}
+                          {completed.has(lesson.id) && ' · Completed'}
                         </Text>
                         <Title order={2} size="h4">
                           {lesson.title}

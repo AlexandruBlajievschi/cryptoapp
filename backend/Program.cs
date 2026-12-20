@@ -60,6 +60,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<RegisterRequestValidator>();
 builder.Services.AddScoped<MarketService>();
 builder.Services.AddScoped<LearningService>();
+builder.Services.AddScoped<ProgressService>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
 builder.Services.AddHttpClient<CoinMarketCapClient>(client =>

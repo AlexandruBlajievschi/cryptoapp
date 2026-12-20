@@ -9,6 +9,9 @@ it('all navigation destinations work and have one active link', async ({
   page,
 }) => {
   // Arrange
+  await page.route('**/api/learning/lessons', (route) =>
+    route.fulfill({ json: { data: [] } }),
+  )
   await page.goto('/')
   const burger = page.getByRole('button', { name: 'Open navigation' })
   const drawer = page.getByRole('dialog')

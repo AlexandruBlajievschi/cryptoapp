@@ -5,6 +5,7 @@ Accept: application/json
 
 ###
 
+# @name readLessons
 GET {{backend_HostAddress}}/api/learning/lessons
 Accept: application/json
 
@@ -26,8 +27,24 @@ Accept: application/json
 
 ###
 
-# Run readQuiz first. These select the first displayed option for each question.
+# Run after login (Auth.http steps 2 to 5 with cookies enabled) or as a guest.
+# @name learningToken
+GET {{backend_HostAddress}}/api/auth/antiforgery
+
+### Signed-in progress returns 200. Guests receive 401.
+GET {{backend_HostAddress}}/api/me/progress
+
+### Run readLessons and learningToken first. Repeat for 204 with no duplicate.
+PUT {{backend_HostAddress}}/api/me/progress/lessons/{{readLessons.response.body.$.data[0].id}}
+RequestVerificationToken: {{learningToken.response.body.$.data.requestToken}}
+
+### Unknown lesson returns 404 when signed in.
+PUT {{backend_HostAddress}}/api/me/progress/lessons/-1
+RequestVerificationToken: {{learningToken.response.body.$.data.requestToken}}
+
+### Run readQuiz and learningToken first. These select the first displayed option for each question.
 POST {{backend_HostAddress}}/api/learning/quizzes/{{readQuiz.response.body.$.data.id}}/submissions
+RequestVerificationToken: {{learningToken.response.body.$.data.requestToken}}
 Content-Type: application/json
 Accept: application/json
 
@@ -45,6 +62,7 @@ Accept: application/json
 
 # Expected: 400 Validation Problem Details.
 POST {{backend_HostAddress}}/api/learning/quizzes/{{readQuiz.response.body.$.data.id}}/submissions
+RequestVerificationToken: {{learningToken.response.body.$.data.requestToken}}
 Content-Type: application/json
 
 { "answers": [] }

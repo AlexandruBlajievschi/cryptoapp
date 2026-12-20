@@ -11,6 +11,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     {
     }
 
+    public DbSet<UserLessonProgress> LessonProgress => Set<UserLessonProgress>();
+    public DbSet<UserQuizProgress> QuizProgress => Set<UserQuizProgress>();
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<GlossaryTerm> GlossaryTerms => Set<GlossaryTerm>();
     public DbSet<Quiz> Quizzes => Set<Quiz>();
@@ -24,6 +26,20 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<AppUser>()
             .HasIndex(user => user.NormalizedEmail)
             .IsUnique();
+
+        modelBuilder.Entity<UserLessonProgress>(entity =>
+        {
+            entity.HasKey(p => new { p.UserId, p.LessonId });
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(p => p.UserId);
+            entity.HasOne<Lesson>().WithMany().HasForeignKey(p => p.LessonId);
+        });
+
+        modelBuilder.Entity<UserQuizProgress>(entity =>
+        {
+            entity.HasKey(p => new { p.UserId, p.QuizId });
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(p => p.UserId);
+            entity.HasOne<Quiz>().WithMany().HasForeignKey(p => p.QuizId);
+        });
 
         modelBuilder.Entity<Lesson>(entity =>
         {

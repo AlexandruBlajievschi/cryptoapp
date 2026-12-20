@@ -210,6 +210,14 @@ Start the API and PostgreSQL with `make up` from the repository root. In a separ
 
 The overview and reader share TanStack Query data. The glossary loads on demand. The reader uses react-markdown with an allowlist of text elements and skips raw HTML. Lesson order comes from the API.
 
+## Saved learning progress (CG-018)
+
+1. As a guest, check the sign-in prompt and practise the quiz. Sign in with a new account. The overview should show zero completed lessons.
+2. Read a lesson and choose **Mark as completed**. Return to Learn and check the card and completed lesson count. The reader's separate position bar still shows curriculum order.
+3. Submit the quiz, including a wrong answer. Verify **Quiz completed**. Retry and reload. The completion remains while answers and scores reset.
+4. Log out, then sign in with a second account. Verify a fresh overview and quiz. Complete a different lesson. Return to the first account and verify only its original progress appears.
+5. Block the lesson PUT in DevTools, try saving a new lesson, then unblock and retry. Confirm the application only shows completion after the server confirms it.
+
 ## Quiz (CG-014.1)
 
 With the seeded backend running, open Learn → Quiz or select Take the quiz at the end of Risks and scams. Start Crypto basics. Check that Next requires a selection, change a previous answer and complete all five questions. Submit and compare the score, correct answers and explanations with the response in the Network panel. Retry should clear every selection. Back to lessons should open the lesson list.
