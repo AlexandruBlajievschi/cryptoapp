@@ -439,6 +439,10 @@ All 142 backend tests passed, including registration rollback, owner isolation, 
 - AC: Free user can add/remove up to 10 unique coin IDs; invalid or over-limit additions fail with meaningful 4xx responses.
 - AC: Another user's watchlist cannot be modified by guessing its identifier.
 
+**Done, 20 December 2026.** The developer confirmed manual acceptance. The signed-in watchlist API reads the default list and supports adding and removing CMC coin IDs. Additions verify the coin before locking the owned list. A separate query rechecks duplicates and the ten-coin limit after acquiring the lock at Read Committed isolation.
+
+All 149 backend tests passed against the test fixtures, including seven watchlist API cases with disposable PostgreSQL and a fake provider. Both last-slot races also passed on a separate rerun. EF reported no pending model changes. See [manual requests](api/Watchlists.http) and the [API guide](../backend/README.md#watchlist-api-cg-020).
+
 **CG-021 — Build watchlist UI (M, M)**
 - AC: From a coin page user can save/unsave the coin; Watchlist page lists current quotes.
 - AC: Sign-in needed and watchlist-full states are clearly shown; saved items persist across sessions.

@@ -50,9 +50,10 @@ public class CoinMarketCapClient
                 json,
                 JsonSerializerOptions.Web);
 
-            if (listings is null)
+            if (listings?.Data is null || listings.Data.Any(coin => coin is null ||
+                coin.Quote?.Any(quote => quote is null) == true))
             {
-                throw new JsonException("CoinMarketCap returned a null response.");
+                throw new JsonException("CoinMarketCap returned an invalid data collection.");
             }
 
             return listings;

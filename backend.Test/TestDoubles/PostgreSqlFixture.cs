@@ -15,7 +15,7 @@ public class PostgreSqlFixture : IAsyncLifetime
 
     public async Task DisposeAsync() => await _container.DisposeAsync();
 
-    public async Task<ApiWebApplicationFactory> CreateFactoryAsync()
+    public async Task<ApiWebApplicationFactory> CreateFactoryAsync(Action<IServiceCollection>? configureServices = null)
     {
         // Generated internally: every factory gets a fresh database in the test container.
         var databaseName = $"test_{Guid.NewGuid():N}";
@@ -30,7 +30,7 @@ public class PostgreSqlFixture : IAsyncLifetime
         {
             Database = databaseName
         }.ConnectionString;
-        var factory = new ApiWebApplicationFactory(connectionString);
+        var factory = new ApiWebApplicationFactory(connectionString, configureServices);
         try
         {
             using var scope = factory.Services.CreateScope();

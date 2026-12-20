@@ -7,6 +7,7 @@ using backend.Features.Markets;
 using backend.Features.Markets.GetCoins;
 using backend.Features.Markets.GetCoinById;
 using backend.Features.Watchlists;
+using backend.Features.Watchlists.AddCoin;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
 using backend.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -63,6 +64,7 @@ builder.Services.AddScoped<MarketService>();
 builder.Services.AddScoped<LearningService>();
 builder.Services.AddScoped<ProgressService>();
 builder.Services.AddScoped<WatchlistService>();
+builder.Services.AddScoped<AddCoinRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
 builder.Services.AddHttpClient<CoinMarketCapClient>(client =>

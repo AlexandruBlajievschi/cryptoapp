@@ -1,0 +1,87 @@
+@host = http://localhost:5123
+# Use local test accounts only. Keep the cookie jar enabled.
+@email = watchlist-a@example.test
+@password = LocalExample42!
+# For the ownership checks only, replace 0 with A's actual watchlist ID.
+@otherListId = 0
+
+### 1. Signed out, expect 401
+GET {{host}}/api/watchlists
+
+### 2. Get a fresh guest token
+# @name guest
+GET {{host}}/api/auth/antiforgery
+
+### 3. New account only, expect 201
+POST {{host}}/api/auth/register
+Content-Type: application/json
+RequestVerificationToken: {{guest.response.body.$.data.requestToken}}
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 4. Login, expect 204
+POST {{host}}/api/auth/login
+Content-Type: application/json
+RequestVerificationToken: {{guest.response.body.$.data.requestToken}}
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 5. Refresh after every login
+# @name watchToken
+GET {{host}}/api/auth/antiforgery
+
+### 6. Expect 200. Run after changes to verify coinIds and coinLimit.
+# @name mine
+GET {{host}}/api/watchlists
+
+### 7. Missing token, expect 400
+POST {{host}}/api/watchlists/{{mine.response.body.$.data[0].id}}/coins
+Content-Type: application/json
+
+{ "cmcCoinId": 1 }
+
+### 8. Invalid ID, expect 400
+POST {{host}}/api/watchlists/{{mine.response.body.$.data[0].id}}/coins
+Content-Type: application/json
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}
+
+{ "cmcCoinId": -1 }
+
+### 9. Save Bitcoin, expect 201. Repeat for 409. Valid additions use the market provider.
+POST {{host}}/api/watchlists/{{mine.response.body.$.data[0].id}}/coins
+Content-Type: application/json
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}
+
+{ "cmcCoinId": 1 }
+
+### 10. Remove Bitcoin, expect 204. Repeat for 404.
+DELETE {{host}}/api/watchlists/{{mine.response.body.$.data[0].id}}/coins/1
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}
+
+### 11. Capacity test. Get at least 11 current IDs from the market provider.
+# @name market
+GET {{host}}/api/market/coins?page=1&limit=20
+
+### 12. Start empty. Run for indexes 0 through 9 (201), then 10 (409).
+# Change the array index below each time. Remove one saved coin and retry index 10 for 201.
+POST {{host}}/api/watchlists/{{mine.response.body.$.data[0].id}}/coins
+Content-Type: application/json
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}
+
+{ "cmcCoinId": {{market.response.body.$.data[0].id}} }
+
+### 13. Logout, expect 204. Repeat 2, 4, 5 and 6 to verify persistence.
+POST {{host}}/api/auth/logout
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}
+
+### 14. Leave A with just Bitcoin saved. Record A's list ID, log out, change email to B,
+# then run 2 through 6. Set otherListId above to A's ID. Expect 404.
+POST {{host}}/api/watchlists/{{otherListId}}/coins
+Content-Type: application/json
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}
+
+{ "cmcCoinId": 1027 }
+
+### 15. Expect 404. Log back into A and confirm no change.
+DELETE {{host}}/api/watchlists/{{otherListId}}/coins/1
+RequestVerificationToken: {{watchToken.response.body.$.data.requestToken}}

@@ -215,6 +215,33 @@ and the lesson PUT have no body. Refresh the antiforgery token after each login.
 - PostgreSQL keeps the first UTC timestamp per account and item. Identity supplies
   the owner. Deleting the account or content cascades to its completion rows.
 
+### Watchlist API (CG-020)
+
+Use [Watchlists.http](../docs/api/Watchlists.http) with a cookie jar and named
+request support. GET and DELETE have no body. Authenticate with the Identity
+cookie and send a fresh signed-in antiforgery token on POST and DELETE.
+
+| Request | Successful response |
+|---|---|
+| `GET /api/watchlists` | 200 with a data array containing the owner's default list, its ID, name, isDefault, coinIds in insertion order and coinLimit (10). |
+| `POST /api/watchlists/{id}/coins` with `{"cmcCoinId":1}` | 201 with data.cmcCoinId and a Location header. |
+| `DELETE /api/watchlists/{id}/coins/{coinId}` | 204 with no body. Use the CMC coin ID. |
+
+Guests receive 401. Invalid IDs, invalid JSON and missing antiforgery tokens
+return 400. Missing or inaccessible lists, unknown coins and missing items
+return 404. Duplicate and full-list additions return distinct 409 problems.
+Coin verification failures return 503 (including provider rate limits) or
+504 for timeouts. Reads and deletes work without market access.
+
+The initial ownership, duplicate and limit checks avoid unnecessary provider
+calls. After verification, the API locks the owned default list with
+`FOR UPDATE` and rechecks the count and duplicate in a separate statement at
+Read Committed isolation. All future additions must follow the same locking
+protocol. Test with Docker running using
+`dotnet test backend.Test --filter FullyQualifiedName~WatchlistEndpointTests`.
+The tests synchronize two additions after the initial checks and use a fake
+market provider. Manual valid additions use the configured market provider.
+
 ### Default watchlists (CG-019)
 
 Restart the Development API to apply `AddDefaultWatchlists` with the default
