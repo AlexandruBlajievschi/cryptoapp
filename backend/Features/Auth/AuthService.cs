@@ -3,6 +3,7 @@ using backend.Features.Auth.Contracts;
 using backend.Features.Auth.Entities;
 using backend.Features.Auth.Login;
 using backend.Features.Auth.Register;
+using backend.Features.Watchlists.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -24,6 +25,8 @@ public class AuthService
     {
         var email = request.Email.Trim();
         var user = new AppUser { Email = email, UserName = email };
+        // Identity saves this graph in one EF transaction, including the default list.
+        user.Watchlists.Add(Watchlist.CreateDefault(user.Id));
 
         try
         {

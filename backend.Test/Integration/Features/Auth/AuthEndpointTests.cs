@@ -70,6 +70,28 @@ public class AuthEndpointTests : IClassFixture<PostgreSqlFixture>, IAsyncLifetim
         Assert.Equal(Email, account.Email);
         Assert.False(string.IsNullOrEmpty(account.PasswordHash));
         Assert.NotEqual(_password, account.PasswordHash);
+        var list = await db.Watchlists.Include(w => w.Items).SingleAsync();
+        Assert.Equal(account.Id, list.UserId);
+        Assert.True(list.IsDefault);
+        Assert.Equal("My Watchlist", list.Name);
+        Assert.Empty(list.Items);
+    }
+
+    [Fact]
+    public async Task Register_WatchlistFailureRollsBackIdentityAccount()
+    {
+        // Only this test's disposable database rejects the watchlist insert.
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE "Watchlists" ADD CONSTRAINT reject_insert CHECK (FALSE)
+            """);
+        await RefreshTokenAsync();
+        var response = await _client.PostAsJsonAsync("/api/auth/register", new { email = Email, password = _password });
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.False(await db.Users.AnyAsync());
+        Assert.False(await db.Watchlists.AnyAsync());
     }
 
     [Theory]
@@ -82,6 +104,9 @@ public class AuthEndpointTests : IClassFixture<PostgreSqlFixture>, IAsyncLifetim
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.False(await db.Watchlists.AnyAsync());
     }
 
     [Fact]

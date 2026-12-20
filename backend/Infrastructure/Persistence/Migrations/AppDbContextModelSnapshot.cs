@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220120544_AddLearningProgress";
+    public override string LastMigrationId => "20261220131148_AddDefaultWatchlists";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -403,6 +403,57 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("QuizProgress");
             });
 
+        modelBuilder.Entity("backend.Features.Watchlists.Entities.Watchlist", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("IsDefault")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId")
+                    .IsUnique()
+                    .HasFilter("\"IsDefault\"");
+
+                b.ToTable("Watchlists");
+            });
+
+        modelBuilder.Entity("backend.Features.Watchlists.Entities.WatchlistItem", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("CmcCoinId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("WatchlistId")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("WatchlistId", "CmcCoinId")
+                    .IsUnique();
+
+                b.ToTable("WatchlistItems");
+            });
+
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
             {
                 b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -502,6 +553,29 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("backend.Features.Watchlists.Entities.Watchlist", b =>
+            {
+                b.HasOne("backend.Features.Auth.Entities.AppUser", null)
+                    .WithMany("Watchlists")
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Watchlists.Entities.WatchlistItem", b =>
+            {
+                b.HasOne("backend.Features.Watchlists.Entities.Watchlist", null)
+                    .WithMany("Items")
+                    .HasForeignKey("WatchlistId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Auth.Entities.AppUser", b =>
+            {
+                b.Navigation("Watchlists");
+            });
+
         modelBuilder.Entity("backend.Features.Learning.Entities.Quiz", b =>
             {
                 b.Navigation("Questions");
@@ -510,6 +584,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("backend.Features.Learning.Entities.QuizQuestion", b =>
             {
                 b.Navigation("Options");
+            });
+
+        modelBuilder.Entity("backend.Features.Watchlists.Entities.Watchlist", b =>
+            {
+                b.Navigation("Items");
             });
 #pragma warning restore 612, 618
     }

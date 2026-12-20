@@ -1,5 +1,6 @@
 using backend.Features.Auth.Entities;
 using backend.Features.Learning.Entities;
+using backend.Features.Watchlists.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     {
     }
 
+    public DbSet<Watchlist> Watchlists => Set<Watchlist>();
+    public DbSet<WatchlistItem> WatchlistItems => Set<WatchlistItem>();
     public DbSet<UserLessonProgress> LessonProgress => Set<UserLessonProgress>();
     public DbSet<UserQuizProgress> QuizProgress => Set<UserQuizProgress>();
     public DbSet<Lesson> Lessons => Set<Lesson>();
@@ -26,6 +29,21 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<AppUser>()
             .HasIndex(user => user.NormalizedEmail)
             .IsUnique();
+
+        modelBuilder.Entity<Watchlist>(entity =>
+        {
+            entity.Property(list => list.Name).HasMaxLength(100);
+            entity.HasOne<AppUser>().WithMany(user => user.Watchlists)
+                .HasForeignKey(list => list.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(list => list.UserId).IsUnique().HasFilter("\"IsDefault\"");
+            entity.HasMany(list => list.Items).WithOne()
+                .HasForeignKey(item => item.WatchlistId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WatchlistItem>(entity =>
+        {
+            entity.HasIndex(item => new { item.WatchlistId, item.CmcCoinId }).IsUnique();
+        });
 
         modelBuilder.Entity<UserLessonProgress>(entity =>
         {

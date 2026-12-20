@@ -431,6 +431,10 @@ The backend suite passed 138 tests, including concurrent retries, two-account is
 - AC: Each newly registered user can own one default watchlist; watchlist ownership enforced in queries.
 - AC: Unique `(WatchlistId, CmcCoinId)` index prevents duplicate coins.
 
+**Done, 20 December 2026.** The developer confirmed manual acceptance. Registration saves the account and its empty **My Watchlist** together. The migration provisions existing accounts. The default lookup uses the signed-in owner's ID. PostgreSQL enforces one default per owner and one occurrence of each coin per list.
+
+All 142 backend tests passed, including registration rollback, owner isolation, both unique indexes, cascade deletion and migration backfill. EF reported no pending model changes. A separate local API and disposable PostgreSQL check verified two registrations (201), duplicate email (400) and the [manual SQL checks](../backend/README.md#default-watchlists-cg-019).
+
 **CG-020 — Add/remove watchlist coins via API (M, M)**
 - AC: Free user can add/remove up to 10 unique coin IDs; invalid or over-limit additions fail with meaningful 4xx responses.
 - AC: Another user's watchlist cannot be modified by guessing its identifier.

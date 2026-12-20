@@ -215,6 +215,58 @@ and the lesson PUT have no body. Refresh the antiforgery token after each login.
 - PostgreSQL keeps the first UTC timestamp per account and item. Identity supplies
   the owner. Deleting the account or content cascades to its completion rows.
 
+### Default watchlists (CG-019)
+
+Restart the Development API to apply `AddDefaultWatchlists` with the default
+startup settings. For explicit migration commands and how to open psql, see
+[Local PostgreSQL](../docs/Local_PostgreSQL.md). The migration creates one
+empty **My Watchlist** for each existing account. For new registrations,
+Identity saves the user and its default watchlist together in one EF transaction.
+Deleting a user cascades to their lists and items.
+
+1. Register two disposable accounts via the account form or steps 2 and 3 of
+   [Auth.http](../docs/api/Auth.http) with separate email addresses. Expect 201
+   each time. Repeating an email should return 400.
+2. In your local development database, run the query below. Check both new
+   accounts and an older one if available. Each should have one row with a
+   distinct list ID and the name **My Watchlist**. A null ID means a missing list.
+   Restart the API and check that the IDs stay the same.
+
+```sql
+SELECT u."Email", w."Id", w."Name"
+FROM "AspNetUsers" u
+LEFT JOIN "Watchlists" w ON w."UserId" = u."Id" AND w."IsDefault"
+ORDER BY u."Email";
+```
+
+3. Optional duplicate checks in psql. Replace the email with a newly registered
+   test account. Run the entire block in one session. Expect zero inserted
+   defaults, then one inserted coin, then zero duplicate coins. Rollback
+   discards the test rows.
+
+```sql
+BEGIN;
+INSERT INTO "Watchlists" ("UserId", "Name", "IsDefault")
+SELECT "Id", 'Duplicate', TRUE FROM "AspNetUsers" WHERE "Email" = 'test@example.test'
+ON CONFLICT ("UserId") WHERE "IsDefault" DO NOTHING;
+
+INSERT INTO "WatchlistItems" ("WatchlistId", "CmcCoinId")
+SELECT w."Id", 1 FROM "Watchlists" w JOIN "AspNetUsers" u ON u."Id" = w."UserId"
+WHERE u."Email" = 'test@example.test' AND w."IsDefault"
+ON CONFLICT ("WatchlistId", "CmcCoinId") DO NOTHING;
+
+INSERT INTO "WatchlistItems" ("WatchlistId", "CmcCoinId")
+SELECT w."Id", 1 FROM "Watchlists" w JOIN "AspNetUsers" u ON u."Id" = w."UserId"
+WHERE u."Email" = 'test@example.test' AND w."IsDefault"
+ON CONFLICT ("WatchlistId", "CmcCoinId") DO NOTHING;
+ROLLBACK;
+```
+
+4. To check owner isolation, run `dotnet test backend.Test --filter FullyQualifiedName~Watchlist`
+   from the repository root with Docker running. The tests use isolated databases.
+   The service derives the owner from the signed-in identity. HTTP coin operations
+   and the watchlist screen belong to CG-020 and CG-021.
+
 ### Account authentication (CG-016)
 
 Start the Development API with PostgreSQL as described above. Restart any
