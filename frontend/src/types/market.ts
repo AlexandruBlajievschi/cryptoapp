@@ -13,3 +13,10 @@ export interface MarketCoin {
 export interface MarketCoinsResponse {
   data: MarketCoin[]
 }
+
+export interface MarketSentiment {
+  isAvailable: true
+  score: number
+  classification: string
+  timestamp: string
+}

@@ -1,4 +1,4 @@
-import type { MarketCoin } from '../../src/types/market'
+import type { MarketCoin, MarketSentiment } from '../../src/types/market'
 
 export const bitcoin: MarketCoin = {
   id: 1,
@@ -33,3 +33,17 @@ export const litecoin: MarketCoin = {
   change24hPercent: 0,
 }
 export const marketCoins = [litecoin, bitcoin, ethereum]
+
+export const marketSentiment: MarketSentiment = {
+  isAvailable: true,
+  score: 14,
+  classification: 'Extreme Fear',
+  timestamp: '2026-12-21T00:00:00Z',
+}
+
+export const unavailableSentiment = {
+  isAvailable: false,
+  score: null,
+  classification: null,
+  timestamp: null,
+}

@@ -469,6 +469,11 @@ the two, and an endpoint test verifies that a missing score does not prevent rec
 - AC: Dashboard shows 0–100 score, label and simple explanation of fear/greed.
 - AC: The words “Source: Alternative.me” appear immediately next to the displayed value; missing data is explained.
 
+**Review.** The dashboard card loads separately from prices and includes a labelled
+gauge, classification, source link and UTC timestamp. All 130 frontend tests and
+56 browser checks passed with simulated responses. [Manual acceptance](../frontend/README.md#dashboard-sentiment-cg-023)
+is pending.
+
 ### Milestone F — Virtual portfolio (Sprint 5)
 
 **CG-024 — Model virtual portfolio and transactions (M, M)**

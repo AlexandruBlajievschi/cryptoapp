@@ -1,16 +1,20 @@
 import { vi } from 'vitest'
+import { marketSentiment } from './coins'
 
-export function mockFetch() {
+export function mockFetch(
+  loadSentiment = async () => jsonResponse({ data: marketSentiment }),
+) {
   const fetchMock = vi.fn<typeof fetch>()
   fetchMock.mockRejectedValue(
     new Error('This test did not arrange an API response.'),
   )
   // Public page tests arrange only the feature's own API calls.
-  vi.stubGlobal('fetch', (url: RequestInfo | URL, options?: RequestInit) =>
-    url === '/api/me'
-      ? Promise.resolve(new Response(null, { status: 401 }))
-      : fetchMock(url, options),
-  )
+  vi.stubGlobal('fetch', (url: RequestInfo | URL, options?: RequestInit) => {
+    if (url === '/api/me')
+      return Promise.resolve(new Response(null, { status: 401 }))
+    if (url === '/api/market/sentiment') return loadSentiment()
+    return fetchMock(url, options)
+  })
   return fetchMock
 }
 

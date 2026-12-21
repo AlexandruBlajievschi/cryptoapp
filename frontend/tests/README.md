@@ -4,6 +4,10 @@ Start with a scenario name. Each name states what a user should experience, and 
 
 ## Find the right file
 
+CG-023 coverage in `components/sentiment.test.tsx` includes the score boundaries,
+missing or malformed data, loading and retry. `../e2e/marketJourney.spec.ts`
+checks attribution, layout and independent recovery on desktop and mobile.
+
 | File                                 | What it checks                                                                                                                                                |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `components/learning.test.tsx`       | Lesson loading, retries, empty lists, glossary search, unknown lessons and safe Markdown                                                                      |

@@ -16,6 +16,7 @@ import {
 import { getMarketCoins } from '../../api/getMarketCoins'
 import { MarketTableSkeleton } from './-MarketTableSkeleton'
 import { MarketTable } from './-MarketTable'
+import { SentimentCard } from './-SentimentCard'
 import { MarketFooter } from '../../components/MarketFooter'
 import { cycleMarketSort, selectMarketCoins } from './-marketView'
 import type { MarketSort } from './-marketView'
@@ -82,6 +83,7 @@ function Dashboard() {
           Get to know the top 50 cryptocurrencies, one metric at a time.
         </Text>
       </Stack>
+      <SentimentCard />
       {isPending && <MarketTableSkeleton rows={batchSize} />}
       {isError && (
         <Alert

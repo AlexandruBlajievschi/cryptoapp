@@ -240,6 +240,25 @@ The checklist, progress bar and submit button share the frontend rules in `src/r
 
 Run `npm run test:e2e -- account.spec.ts` for the desktop and mobile account scenarios with mocked endpoints.
 
+## Dashboard sentiment (CG-023)
+
+Start with `make up` from the repository root and open `http://localhost:5173/dashboard`.
+The card requests `GET /api/market/sentiment` independently of coin prices.
+The backend reuses a valid reading for one hour. Reopening Dashboard checks the API again.
+
+1. Compare the score, classification and UTC update time with the response in
+   DevTools or the [sentiment Postman collection](../docs/api/Sentiment.postman_collection.json).
+   Check that the pointer matches the score and **Source: Alternative.me** links to the index.
+2. Block `*/api/market/sentiment` in the browser's Network request blocking panel,
+   then reload. The card should offer **Retry sentiment**. Search and sorting should
+   still work when quotes are available. Unblock the request and retry. Only the
+   sentiment request should repeat.
+3. Use a local response override for the sentiment request with
+   `{"data":{"isAvailable":false,"score":null,"classification":null,"timestamp":null}}`.
+   Reload and check for an unavailable message with no score or gauge. Remove the override.
+4. Block `*/api/market/coins*` instead and reload. The card should still show the
+   reading when available. Clear request blocking and repeat at 320px width.
+
 ## Watchlist (CG-021)
 
 Run `make up` from the repository root with the usual market API configuration. Use test accounts. Live saves validate the coin with CoinMarketCap and can use API quota.

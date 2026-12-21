@@ -1,5 +1,10 @@
 import type { Page } from '@playwright/test'
-import { bitcoin, litecoin, marketCoins } from '../../tests/support/coins'
+import {
+  bitcoin,
+  litecoin,
+  marketCoins,
+  marketSentiment,
+} from '../../tests/support/coins'
 
 // All API traffic is intercepted. Browser tests never depend on the backend/provider.
 export async function arrangeMarketApi(page: Page) {
@@ -7,7 +12,9 @@ export async function arrangeMarketApi(page: Page) {
     (url) => url.pathname.startsWith('/api/market/'),
     async (route) => {
       const url = new URL(route.request().url())
-      if (url.pathname === '/api/market/coins') {
+      if (url.pathname === '/api/market/sentiment') {
+        await route.fulfill({ json: { data: marketSentiment } })
+      } else if (url.pathname === '/api/market/coins') {
         await route.fulfill({ json: { data: marketCoins } })
       } else if (url.pathname === '/api/market/coins/1') {
         await route.fulfill({ json: { data: bitcoin } })

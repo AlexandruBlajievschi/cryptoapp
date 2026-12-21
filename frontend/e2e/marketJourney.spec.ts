@@ -1,9 +1,58 @@
-import { bitcoin } from '../tests/support/coins'
+import {
+  bitcoin,
+  marketSentiment,
+  unavailableSentiment,
+} from '../tests/support/coins'
 import { expect, it } from './support/browserTest'
 import { arrangeMarketApi } from './support/marketApi'
 
 it.beforeEach(async ({ page }) => {
   await arrangeMarketApi(page)
+})
+
+it('shows sentiment, attribution and a readable scale when prices fail', async ({
+  page,
+}) => {
+  await page.route('**/api/market/coins?limit=50', (route) =>
+    route.fulfill({ status: 503 }),
+  )
+  await page.goto('/dashboard')
+  const card = page.getByRole('region', { name: 'Fear & Greed Index' })
+  await expect(page.getByText('Market data is unavailable')).toBeVisible()
+  await expect(card.getByRole('meter')).toHaveAttribute(
+    'aria-valuenow',
+    String(marketSentiment.score),
+  )
+  await expect(card.getByText(marketSentiment.classification)).toBeVisible()
+  await expect(
+    card.getByRole('link', { name: 'Source: Alternative.me' }),
+  ).toBeVisible()
+  await expect(card.locator('time')).toHaveText('21 Dec 2026, 00:00 UTC')
+  expect(
+    await card.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true)
+})
+
+it('recovers missing sentiment without interrupting the market table', async ({
+  page,
+}) => {
+  await page.route('**/api/market/sentiment', (route) =>
+    route.fulfill({ json: { data: unavailableSentiment } }),
+  )
+  await page.goto('/dashboard')
+  await expect(
+    page.getByText(/Market sentiment is temporarily unavailable/),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Bitcoin' })).toBeVisible()
+  await page.unroute('**/api/market/sentiment')
+  await page.getByRole('button', { name: 'Retry sentiment' }).click()
+  await expect(page.getByRole('meter')).toHaveAttribute(
+    'aria-valuenow',
+    String(marketSentiment.score),
+  )
+  await expect(page.getByRole('link', { name: 'Bitcoin' })).toBeVisible()
 })
 
 it('a dashboard row opens the correct coin and returns to the market', async ({
