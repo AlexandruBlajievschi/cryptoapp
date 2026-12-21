@@ -1,3 +1,4 @@
+using backend.Infrastructure.Caching;
 using backend.ExceptionHandling;
 using backend.Features.Auth;
 using backend.Features.Auth.Entities;
@@ -61,9 +62,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 });
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<RegisterRequestValidator>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ProviderCache>();
 builder.Services.AddScoped<MarketService>();
 builder.Services.AddScoped<SentimentService>();
-builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<AlternativeMeClient>(client =>
 {
     client.BaseAddress = new Uri("https://api.alternative.me/");
@@ -77,6 +80,7 @@ builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
 builder.Services.AddHttpClient<CoinMarketCapClient>(client =>
 {
+    client.BaseAddress = new Uri("https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/");
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();

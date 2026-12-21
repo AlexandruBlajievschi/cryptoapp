@@ -1,46 +1,46 @@
 using backend.Features.Markets.Contracts;
 using backend.Features.Markets.Exceptions;
 using backend.Features.Markets.Mapping;
+using backend.Infrastructure.Caching;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
 
 namespace backend.Features.Markets;
 
-public class MarketService
+public class MarketService(CoinMarketCapClient client, ProviderCache cache)
 {
-    private readonly CoinMarketCapClient _marketClient;
+    private static string CoinKey(int id) => $"coin:{id}";
 
-    public MarketService(CoinMarketCapClient marketClient)
+    public async Task<CacheResult<List<CoinDto>>> GetCoinsAsync(CancellationToken cancellationToken, int page, int limit)
     {
-        _marketClient = marketClient;
-    }
-
-    public async Task<IReadOnlyList<CoinDto>> GetCoinsAsync(CancellationToken cancellationToken, int page , int limit)
-    {
-        var listings = await _marketClient.GetListingsAsync(cancellationToken, page , limit);
-
-        return listings.Data
-            .Select(coin => CoinMapper.ToDto(coin))
-            .OfType<CoinDto>()
-            .ToList();
-    }
-
-    public async Task<CoinDto?> GetCoinByIdAsync(CancellationToken cancellationToken, int id)
-    {
-        var coin = await _marketClient.GetCoinByIdAsync(cancellationToken, id);
-
-        if (coin is null)
+        var coins = await cache.GetAsync<List<CoinDto>>(Provider.CoinMarketCap, $"coins:{page}:{limit}", async () =>
         {
-            return null;
+            var listings = await client.GetListingsAsync(cancellationToken, page, limit);
+            var validCoins = listings.Data.Select(CoinMapper.ToDto).OfType<CoinDto>().ToList();
+            return validCoins.Count == 0 ? null : validCoins;
+        }, cancellationToken);
+
+        if (coins is null) return new CacheResult<List<CoinDto>>([]);
+
+        if (!coins.IsHit && coins.ExpiresAt is DateTimeOffset expiresAt)
+        {
+            foreach (var coin in coins.Value)
+            {
+                cache.Set(Provider.CoinMarketCap, CoinKey(coin.Id), coin, expiresAt, c => c.LastUpdatedUtc);
+            }
         }
 
-        var coinDto = CoinMapper.ToDto(coin);
+        return coins;
+    }
 
-        if (coinDto is null)
+    public Task<CacheResult<CoinDto>?> GetCoinByIdAsync(CancellationToken cancellationToken, int id)
+    {
+        return cache.GetAsync<CoinDto>(Provider.CoinMarketCap, CoinKey(id), async () =>
         {
-            throw new MarketDataProviderException(
-                "Market data provider returned an incomplete coin.");
-        }
+            var coin = await client.GetCoinByIdAsync(cancellationToken, id);
+            if (coin is null) return null;
 
-        return coinDto;
+            return CoinMapper.ToDto(coin) ??
+                throw new MarketDataProviderException("Market data provider returned an incomplete coin.");
+        }, cancellationToken, coin => coin.LastUpdatedUtc);
     }
 }

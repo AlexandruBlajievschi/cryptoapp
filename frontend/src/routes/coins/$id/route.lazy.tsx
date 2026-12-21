@@ -46,7 +46,7 @@ function CoinDetail() {
     queryKey: ['market', 'coin', coinId],
     queryFn: ({ signal }) => getMarketCoin(coinId, signal),
     enabled: validId,
-    staleTime: 60_000,
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
@@ -90,21 +90,18 @@ function CoinDetail() {
         </Paper>
       ) : (
         <>
-          {!coin && !isPending && <Title order={1}>Coin details</Title>}
+          {isError && !isPending && <Title order={1}>Coin details</Title>}
           {isPending && <CoinDetailsSkeleton />}
           {isError && (
             <Alert
               color="red"
               bg="red.0"
               c="dark.8"
-              title={
-                coin ? 'Could not update this coin' : 'Coin data is unavailable'
-              }
+              title="Coin data is unavailable"
             >
               <Text size="sm">
-                {coin
-                  ? 'Previously loaded data is still shown below. Check its timestamps before using it.'
-                  : 'We could not load this coin. The service may be temporarily unavailable. Please try again.'}
+                We could not load this coin. The service may be temporarily
+                unavailable. Please try again.
               </Text>
               <Button
                 mt="md"
@@ -116,7 +113,7 @@ function CoinDetail() {
               </Button>
             </Alert>
           )}
-          {coin && (
+          {coin && !isError && (
             <>
               <Group justify="space-between" align="start">
                 <Stack gap="xs" style={{ minWidth: 0 }}>
@@ -127,16 +124,7 @@ function CoinDetail() {
                     {coin.symbol}
                   </Badge>
                 </Stack>
-                <Group align="start" gap="sm">
-                  <WatchlistButton key={coin.id} coinId={coin.id} />
-                  <Button
-                    color="blue.9"
-                    loading={isFetching}
-                    onClick={() => void refetch()}
-                  >
-                    Refresh price
-                  </Button>
-                </Group>
+                <WatchlistButton key={coin.id} coinId={coin.id} />
               </Group>
               {isFetching && (
                 <Text role="status" size="sm" c="blue.9">

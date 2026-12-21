@@ -17,14 +17,14 @@ public class CoinMarketCapClient
     public async Task<CoinMarketCapListingsResponse> GetListingsAsync(CancellationToken cancellationToken, int page, int limit)
     {
         int start = (page - 1) * limit + 1;
-        var url = $"https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/listings/latest?start={start}&limit={limit}&convert=USD";
+        var url = $"listings/latest?start={start}&limit={limit}&convert=USD";
 
         return await GetResponseAsync(url, cancellationToken);
     }
 
     public async Task<CoinMarketCapCoin?> GetCoinByIdAsync(CancellationToken cancellationToken, int id)
     {
-        var url = $"https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/quotes/latest?id={id}&convert=USD&skip_invalid=true";
+        var url = $"quotes/latest?id={id}&convert=USD&skip_invalid=true";
         var response = await GetResponseAsync(url, cancellationToken);
 
         return response.Data.FirstOrDefault(coin => coin.Id == id);
@@ -57,20 +57,19 @@ public class CoinMarketCapClient
             }
 
             return listings;
-
-        } catch (HttpRequestException exception)
-        {
-            throw new MarketDataProviderException("Market data provider is unavailable." , exception);
         }
-        catch(JsonException exception)
+        catch (HttpRequestException exception)
         {
-            throw new MarketDataProviderException("Market data provider returned an invalid response." , exception);
+            throw new MarketDataProviderException("Market data provider is unavailable.", exception);
         }
-        catch(OperationCanceledException exception)
+        catch (JsonException exception)
+        {
+            throw new MarketDataProviderException("Market data provider returned an invalid response.", exception);
+        }
+        catch (OperationCanceledException exception)
         when (!cancellationToken.IsCancellationRequested)
         {
-            throw new MarketDataProviderTimeoutException("Market data provider timed out." , exception);
+            throw new MarketDataProviderTimeoutException("Market data provider timed out.", exception);
         }
-        }
-
+    }
 }

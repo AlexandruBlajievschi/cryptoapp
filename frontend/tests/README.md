@@ -9,8 +9,8 @@ Start with a scenario name. Each name states what a user should experience, and 
 | `components/learning.test.tsx`       | Lesson loading, retries, empty lists, glossary search, unknown lessons and safe Markdown                                                                      |
 | `unit/learningApi.test.ts`           | Malformed responses and mismatched lesson slugs                                                                                                               |
 | `../e2e/learningJourney.spec.ts`     | Six lessons, navigation, direct reload, drawer scroll position and keyboard glossary lookup using the backend seed files as browser fixtures                  |
-| `components/dashboard.test.tsx`      | Loading, empty market, malformed responses, retry, refresh, preserved prices/timestamps, search/header sorting, cache reuse and row navigation                |
-| `components/coinDetails.test.tsx`    | URL IDs, loading, definitions, not found, invalid IDs, outages, retry, mismatched data, failed/successful refresh, coin switching and unavailable quote dates |
+| `components/dashboard.test.tsx`      | Loading, empty market, malformed responses, retry, automatic requests on return, search/header sorting and row navigation                |
+| `components/coinDetails.test.tsx`    | URL IDs, loading, definitions, not found, invalid IDs, outages, retry, mismatched data, automatic requests on return, coin switching and unavailable quote dates |
 | `components/navigation.test.tsx`     | Seven destinations, active link, keyboard navigation and unknown-page recovery                                                                                |
 | `unit/http.test.ts`                  | GET/POST/PUT/PATCH/DELETE, JSON bodies, empty responses, status errors, parsing, network failures, cancellation and timeout                                   |
 | `unit/marketApi.test.ts`             | Market endpoint URLs and response-envelope/detail validation                                                                                                  |
@@ -24,10 +24,10 @@ Start with a scenario name. Each name states what a user should experience, and 
 The longer tests use three familiar steps:
 
 ```tsx
-it('keeps prices and retrieval time when refresh fails', async () => {
+it('checks the API on return and hides expired prices on failure', async () => {
   // Arrange: show a successful snapshot, then make the next response fail.
-  // Act: click Refresh prices.
-  // Assert: the warning appears while the old prices and timestamps remain.
+  // Act: open a coin and return to the dashboard.
+  // Assert: the error appears with Try again and the old prices are hidden.
 })
 ```
 

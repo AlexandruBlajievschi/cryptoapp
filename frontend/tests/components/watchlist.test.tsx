@@ -18,6 +18,7 @@ function arrange(coinIds: number[] = []) {
     coinIds,
     failList: false,
     failQuote: false,
+    failSnapshot: false,
     failSave: 0,
     requests: [] as string[],
   }
@@ -34,7 +35,9 @@ function arrange(coinIds: number[] = []) {
         data: { headerName: 'X-Test', requestToken: 'token' },
       })
     if (url === '/api/market/coins?limit=50')
-      return jsonResponse({ data: [bitcoin] })
+      return state.failSnapshot
+        ? jsonResponse({}, 503)
+        : jsonResponse({ data: [bitcoin] })
     if (url === '/api/market/coins/1') return jsonResponse({ data: bitcoin })
     if (url === '/api/market/coins/2')
       return state.failQuote
@@ -114,7 +117,7 @@ it('rechecks server membership after another tab takes the last slot', async () 
   ).toHaveAttribute('href', '/watchlist')
 })
 
-it('uses a single listing for known coins and retries only missing detail quotes alongside the listing', async () => {
+it('uses a single listing for known coins and retries only missing detail quotes after a failure', async () => {
   const state = arrange([1, 2])
   state.failQuote = true
   const { user } = await renderPage('/watchlist')
@@ -125,11 +128,27 @@ it('uses a single listing for known coins and retries only missing detail quotes
   ).toBeEnabled()
   expect(state.requests).not.toContain('GET /api/market/coins/1')
   state.failQuote = false
-  await user.click(screen.getByRole('button', { name: 'Refresh prices' }))
+  expect(screen.queryByRole('button', { name: 'Refresh prices' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(
+    state.requests.filter((call) => call.endsWith('coins?limit=50')),
+  ).toHaveLength(1)
   expect(await screen.findByRole('link', { name: 'Litecoin' })).toBeVisible()
   expect(
     state.requests.filter((call) => call.endsWith('coins/2')),
   ).toHaveLength(2)
+})
+
+it('retries a failed listing without sending a burst of detail requests', async () => {
+  const state = arrange([1, 2])
+  state.failSnapshot = true
+  const { user } = await renderPage('/watchlist')
+  expect(await screen.findByText('Could not load prices')).toBeVisible()
+  expect(state.requests.some((url) => url.includes('/coins/'))).toBe(false)
+  state.failSnapshot = false
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('Bitcoin')).toBeVisible()
+  expect(await screen.findByText('Litecoin')).toBeVisible()
 })
 
 it('discards the previous account list on account changes and logout', async () => {

@@ -9,15 +9,16 @@ namespace backend.Test.Unit.Infrastructure.ExternalApis.CoinMarketCap;
 public class CoinMarketCapClientTests
 {
 
-    public CoinMarketCapClientTests()
+    private static HttpClient CreateClient(HttpMessageHandler handler)
     {
+        return new HttpClient(handler) { BaseAddress = new Uri("https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/") };
     }
 
     [Fact]
     public async Task GetListingsAsync_ReturnsDeserializedCoins()
     {
         FakeHttpMessageHandler handler = new FakeHttpMessageHandler(HttpStatusCode.OK, """{"data":[{"id":1,"name":"Bitcoin","symbol":"BTC"}]}""");
-        using var client = new HttpClient(handler);
+        using var client = CreateClient(handler);
         CoinMarketCapClient coinMarketCapClient = new CoinMarketCapClient(client);
 
         var listings = await coinMarketCapClient.GetListingsAsync(CancellationToken.None, 1 , 50);
@@ -32,7 +33,7 @@ public class CoinMarketCapClientTests
     public async Task GetListingsAsync_ThrowsWhenProviderReturnsUnavailable()
     {
         FakeHttpMessageHandler handler = new FakeHttpMessageHandler(HttpStatusCode.ServiceUnavailable, """{"data":[{"id":1,"name":"Bitcoin","symbol":"BTC"}]}""");
-        using var client = new HttpClient(handler);
+        using var client = CreateClient(handler);
         CoinMarketCapClient coinMarketCapClient = new CoinMarketCapClient(client);
 
         var exception = await Assert.ThrowsAsync<MarketDataProviderException>(async () =>
@@ -49,7 +50,7 @@ public class CoinMarketCapClientTests
     public async Task GetListingsAsync_ThrowsWhenProviderReturnsInvalidJson()
     {
         FakeHttpMessageHandler handler = new FakeHttpMessageHandler(HttpStatusCode.OK, "not valid json");
-        using var client = new HttpClient(handler);
+        using var client = CreateClient(handler);
         CoinMarketCapClient coinMarketCapClient = new CoinMarketCapClient(client);
 
         var exception = await Assert.ThrowsAsync<MarketDataProviderException>(async () =>
@@ -71,7 +72,7 @@ public class CoinMarketCapClientTests
     {
         var handler = new FakeHttpMessageHandler(
             HttpStatusCode.TooManyRequests, "private provider detail", providerRetryAfter);
-        using var client = new HttpClient(handler);
+        using var client = CreateClient(handler);
         var marketClient = new CoinMarketCapClient(client);
 
         var exception = await Assert.ThrowsAsync<MarketDataProviderRateLimitException>(() =>
@@ -84,7 +85,7 @@ public class CoinMarketCapClientTests
    public async Task GetListingsAsync_ThrowsWhenProviderTimesOut()
    {
         SlowHttpMessageHandler slowHttpMessageHandler = new SlowHttpMessageHandler();
-        using var client = new HttpClient(slowHttpMessageHandler);
+        using var client = CreateClient(slowHttpMessageHandler);
         client.Timeout = TimeSpan.FromMilliseconds(100);
         CoinMarketCapClient coinMarketCapClient = new CoinMarketCapClient(client);
         var exception = await Assert.ThrowsAsync<MarketDataProviderTimeoutException>(async () =>

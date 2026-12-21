@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CryptoGuide CG-022 market sentiment",
-    "description": "Source: Alternative.me. Run both requests in order. For an offline API process set expectedAvailable to false. Check API logs for outbound call counts.",
+    "description": "Source: Alternative.me. Set expectedAvailable to false for an unavailable reading. Run in order. A first request may use a warm cache. Repeats must be HIT with a non-increasing X-Cache-Expires-In in seconds.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -48,7 +48,19 @@
               "    pm.expect(reading).to.eql({ isAvailable: false, score: null, classification: null, timestamp: null });",
               "  }",
               "});",
-              "pm.variables.set(\"firstReading\", JSON.stringify(reading));"
+              "pm.variables.set(\"firstReading\", JSON.stringify(reading));",
+              "pm.test(\"Cache headers\", () => {",
+              "  const headers = pm.response.headers;",
+              "  if (pm.response.code !== 200 || !pm.response.json().data.isAvailable) {",
+              "    pm.expect(headers.has(\"X-Cache\")).to.eql(false);",
+              "    pm.expect(headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "    return;",
+              "  }",
+              "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  pm.expect(ttl).to.be.within(1, 3600);",
+              "  pm.expect(headers.get(\"X-Cache\")).to.be.oneOf([\"MISS\", \"HIT\"]);",
+              "  pm.variables.set(\"sentimentTtl\", ttl);",
+              "});"
             ]
           }
         }
@@ -75,6 +87,19 @@
               "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
               "pm.test(\"Same reading in this run\", () => {",
               "  pm.expect(pm.response.json().data).to.eql(JSON.parse(pm.variables.get(\"firstReading\")));",
+              "});",
+              "pm.test(\"Cache headers\", () => {",
+              "  const headers = pm.response.headers;",
+              "  if (pm.response.code !== 200 || !pm.response.json().data.isAvailable) {",
+              "    pm.expect(headers.has(\"X-Cache\")).to.eql(false);",
+              "    pm.expect(headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "    return;",
+              "  }",
+              "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  pm.expect(ttl).to.be.within(1, 3600);",
+              "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
+              "  const previous = pm.variables.get(\"sentimentTtl\");",
+              "  if (previous !== undefined) pm.expect(ttl).to.be.at.most(Number(previous));",
               "});"
             ]
           }

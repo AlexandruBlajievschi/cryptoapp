@@ -534,15 +534,24 @@ the two, and an endpoint test verifies that a missing score does not prevent rec
 
 **CG-037 — Add operational market response caching (S, M)**
 
-**Next after CG-022, before CG-023.** Review the five-minute default below against
-the proposed 30-second lifetime and document what Refresh price does on a cache hit.
+**Approved for merge, 21 December 2026.** The developer found that opening
+a coin from a cached dashboard could still hit a provider rate limit. Fresh
+listings now populate individual quotes with the same expiration. CG-023 is next.
 
-- AC: Cover listings, coin details and watchlist quotes. Keep cache keys distinct by query and coin ID.
-- AC: On HTTP 429, respect `Retry-After` across requests. Test the cooldown and recovery with a fake provider. Automatic retries remain in CG-038.
-- AC: Reject missing, zero and negative CoinMarketCap IDs before mapping or caching a coin. Include regression tests for omitted IDs that deserialize to zero.
-- AC: Same market query within configured 5-minute TTL does not repeatedly call CMC.
-- AC: Cached response records last fetch time and expiration; a clearly labelled stale response can be used when provider fails.
-- AC: Cache invalidation and appropriate upper bounds are tested; cache use follows provider terms.
+All 225 backend tests, 121 frontend tests and 52 browser checks passed.
+The [Postman collection](api/MarketCache.postman_collection.json) verified
+listing-to-detail reuse and cooldowns with simulated provider responses.
+The live CoinMarketCap check encountered HTTP 429.
+
+- AC: Cache validated CoinMarketCap listings by page and limit and details by ID for five minutes per API process. Share quotes across users and watchlist reads. Respect provider terms.
+- AC: Populate the detail cache from each fresh listing using the listing's expiration. Preserve newer individual quotes. Listed coins remain available during cooldown until expiry. Uncached IDs still use the detail endpoint.
+- AC: Use one shared provider cache with configurable expiration times and independent cooldowns. Alternative.me readings retain their one-hour lifetime.
+- AC: Expose cache hits, misses and remaining seconds through `X-Cache` and `X-Cache-Expires-In` on cacheable market and sentiment responses. Preserve JSON contracts.
+- AC: Concurrent requests for the same key share one fetch. Cache hits do not extend expiry. Fetch on the next miss, without polling or stale fallback. Preserve quote timestamps.
+- AC: Exclude missing, zero and negative IDs. Do not cache failures, unusable results or missing coins.
+- AC: On HTTP 429, respect `Retry-After` across endpoints, defaulting to 60 seconds. Serve valid hits during cooldown and return 503 on misses. Preserve 502 and 504 for provider failures and timeouts. Automatic retries remain in CG-038.
+- AC: Dashboard, coin details and watchlist request prices on entry. Remove manual price refresh buttons, keep error retries and show quote times.
+- AC: Test expiration, cache keys, concurrency, failures, recovery, cancellation and navigation. Provide Postman checks.
 
 **CG-038 — Implement bounded timeouts and retry policy (S, M)**
 - AC: Market outbound GET has explicit total/attempt timeout and jittered backoff for transient failures.

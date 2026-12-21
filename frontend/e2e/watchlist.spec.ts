@@ -78,16 +78,11 @@ it('signs in on a coin, saves it, reloads the list and removes it', async ({
   const add = button('Add to watchlist')
   await expectReadable(add)
   await expect(add.locator('svg.tabler-icon-star')).toBeVisible()
-  const refresh = button('Refresh price')
-  const before = await refresh.boundingBox()
-  expect(before).not.toBeNull()
-  expect((await add.boundingBox())?.y).toBe(before?.y)
+  await expect(button('Refresh price')).toHaveCount(0)
   await add.click()
   const remove = button('Remove from watchlist')
   await expectReadable(remove)
   await expect(remove.locator('svg.tabler-icon-star-filled')).toBeVisible()
-  expect((await remove.boundingBox())?.y).toBe(before?.y)
-  expect(await refresh.boundingBox()).toEqual(before)
   expect(await fits()).toBe(true)
   await expect(page.getByRole('link', { name: 'View watchlist' })).toHaveCount(
     0,

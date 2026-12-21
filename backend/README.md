@@ -371,9 +371,9 @@ must display **Source: Alternative.me** next to the reading and explain missing 
 
 `AlternativeMeClient` checks the response structure and throws the same provider
 exceptions as `CoinMarketCapClient`. `SentimentMapper` validates the score, label and
-timestamp, preserving a score of zero. `SentimentService` handles unusable readings and exceptions,
-manages the rate-limit cooldown and caches valid readings in memory for one hour
-per process. Caller cancellation propagates. A timeout (five seconds),
+timestamp, preserving a score of zero. `SentimentService` handles unusable readings and exceptions.
+`ProviderCache` caches valid readings for one hour and applies Alternative.me's
+cooldown independently of CoinMarketCap. Caller cancellation propagates. A timeout (five seconds),
 network or HTTP failure, provider error or unusable reading returns HTTP 200 with
 `{"data":{"isAvailable":false,"score":null,"classification":null,"timestamp":null}}`.
 The next request can try again. HTTP 429 pauses outbound requests for the supplied
@@ -398,13 +398,71 @@ The next request can try again. HTTP 429 pauses outbound requests for the suppli
    unavailable response above. Stop the API and close that shell to discard the proxy settings.
    Restart normally, reset the variable to `true` and rerun to check recovery.
 
+### Market caching (CG-037)
+
+`MarketService` and `SentimentService` use the same [ProviderCache](Infrastructure/Caching/ProviderCache.cs).
+`AddMemoryCache()` supplies the shared in-memory store. `AddSingleton<ProviderCache>()`
+registers the code that reads and writes that store. Both feature services are scoped
+to the current request. Entries and cooldowns are isolated by provider.
+
+CoinMarketCap listings use page and limit as the key. Individual quotes use the coin ID.
+Each fresh listing also populates the detail cache for every valid coin it contains,
+with the same expiration. An older quote cannot replace a newer detail or extend
+its lifetime. Opening a listed coin works during a rate-limit cooldown until its
+entry expires. A coin missing from the cache still needs a provider request.
+The watchlist uses those same routes. Account data stays separate. Identical concurrent
+misses share one fetch. No background job runs. Reading a value never extends its lifetime.
+The next request after expiry fetches fresh data. Restarting the API clears both providers' caches.
+
+Only valid mapped coins with positive IDs enter the cache. Empty results, missing
+coins and errors are never cached. The API preserves `lastUpdatedUtc` from the
+provider. The browser's retrieval time describes the API response, not the age
+of the source data. The `ProviderCache` section in `appsettings.json` uses hours, minutes
+and seconds. CoinMarketCap uses `00:05:00`, AlternativeMe uses `01:00:00` and the
+fallback cooldown uses `00:01:00`. A valid provider `Retry-After` takes precedence.
+
+#### Check market caching
+
+In Postman, open the response **Headers** tab. Both market quotes and sentiment
+include `X-Cache: MISS` for newly fetched data (including simultaneous requests
+sharing that fetch) or `X-Cache: HIT` for an existing entry. `X-Cache-Expires-In`
+is the remaining lifetime in seconds rounded up. Hits do not reset it. Errors,
+empty results and unavailable sentiment omit both headers. The JSON is unchanged.
+
+1. Stop the running `make up` with Ctrl+C. Run `make up` again from the repository
+   root. Before opening the UI, reimport the updated collections. Run
+   [MarketCache.postman_collection.json](../docs/api/MarketCache.postman_collection.json)
+   in order. The six public GET requests need no body, sign-in or key.
+2. With the provider available, leave `expectedStatus` at `200`. Expect four
+   200 responses and two 400 responses. The collection requests the dashboard listing
+   and uses its first coin ID for both detail checks. On a fresh API the first
+   four should show MISS, HIT, HIT, HIT with just one outbound CoinMarketCap request.
+   Repeat after ten seconds. Expect four hits with about
+   290 seconds remaining. The two invalid requests have no cache headers.
+3. After five minutes from the initial requests, run the collection again.
+   Expect a listing MISS with 300 seconds remaining and a HIT for its first coin.
+   A provider outage gives 502, a timeout
+   gives 504 and a rate limit gives 503, with no expired quotes returned.
+4. If the first outbound request returns 429 on a fresh process, set the collection
+   variable `expectedStatus` to `503` and rerun during the cooldown. The four valid
+   requests return 503, invalid inputs still return 400, and no new provider call
+   occurs. Reset the variable to `200` after the cooldown. A cached hit can still
+   succeed if the limit was reached after some quotes were loaded.
+5. To check 429 and expiry without exhausting the public quota, run
+   `dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~MarketEndpointTests|FullyQualifiedName~SentimentEndpointTests|FullyQualifiedName~ProviderCacheTests"`.
+   The endpoint suites use a fake clock and simulated providers. `ProviderCacheTests`
+   checks shared cache behavior in isolation.
+6. To verify isolation, run the [sentiment collection](../docs/api/Sentiment.postman_collection.json)
+   before and after the five-minute quote expiry. With Alternative.me available,
+   expect an initial MISS with 3600 seconds remaining, then HIT until the hour expires. If CoinMarketCap is
+   rate limited, a fresh sentiment request should still work.
+
 ### Market integration (CG-005)
 
 With the API running, send `GET http://localhost:5123/api/market/coins`.
 This endpoint requests the top 50 coins in USD from
 CoinMarketCap's [keyless public API](https://coinmarketcap.com/api/documentation/pro-api-reference/keyless-public-api/).
-No API key is required. A manual request needs internet access and consumes
-provider quota; avoid repeatedly refreshing it.
+No API key is required. A cache miss requires internet access and consumes provider quota.
 
 The response contains a `data` array of application-owned `CoinDto` objects,
 mapped from provider models. Pagination and fetching a single coin by ID are
@@ -517,8 +575,9 @@ Provider 429 responses are detected before `EnsureSuccessStatusCode` and become
 429 and returns the fixed title "Market data is temporarily unavailable. Please
 try again later." for both listing and detail endpoints. The raw provider error
 body is not returned. A valid provider `Retry-After` header (seconds or an HTTP
-date) is forwarded; missing or invalid values do not produce a retry header.
-The API does not invent a reset time or automatically retry these requests.
+date) is forwarded. If absent or invalid, the original 503 omits the header and
+the API pauses calls for 60 seconds. During cooldown valid hits still succeed.
+Misses return 503 with the remaining wait in seconds. No automatic retries run.
 
 Responses use fixed titles and do not expose exception messages or stack traces.
 Client tests and market endpoint integration tests use fake HTTP handlers;

@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using Microsoft.Extensions.Caching.Memory;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +12,10 @@ namespace backend.Test.Integration.Features.Markets;
 
 public class MarketEndpointTests : IDisposable
 {
+    private const string ListUrl = "/api/market/coins";
+    private const string DetailUrl = "/api/market/coins/1";
+    private readonly TestClock _clock = new();
+    private readonly FakeCoinMarketCapHandler _provider = new();
     private readonly ApiWebApplicationFactory _factory;
     private readonly HttpClient _client;
     private HttpMessageHandler? _providerHandler;
@@ -34,10 +40,13 @@ public class MarketEndpointTests : IDisposable
     public MarketEndpointTests()
     {
         _factory = new ApiWebApplicationFactory(configureServices: services =>
+        {
+            services.AddSingleton<TimeProvider>(_clock);
+            services.Configure<MemoryCacheOptions>(options => options.Clock = _clock);
             services.AddHttpClient<CoinMarketCapClient>(client =>
                 client.Timeout = TimeSpan.FromMilliseconds(100))
-                .ConfigurePrimaryHttpMessageHandler(() => _providerHandler
-                    ?? throw new InvalidOperationException("Set the provider handler before sending a request.")));
+                .ConfigurePrimaryHttpMessageHandler(() => _providerHandler ?? _provider);
+        });
         _client = ApiWebApplicationFactory.CreateApiClient(_factory);
     }
 
@@ -338,6 +347,159 @@ public class MarketEndpointTests : IDisposable
             "Market data is temporarily unavailable. Please try again later.");
         Assert.Equal(retryAfter, response.Headers.RetryAfter?.ToString());
         Assert.Equal(retryAfter is not null, response.Headers.Contains("Retry-After"));
+    }
+
+    [Theory]
+    [InlineData(ListUrl)]
+    [InlineData(DetailUrl)]
+    public async Task QuotesExpireAfterFiveMinutesEvenWithCacheHits(string url)
+    {
+        using var first = await _client.GetAsync(url);
+        Assert.Equal("MISS", first.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("300", first.Headers.GetValues("X-Cache-Expires-In").Single());
+        _clock.Advance(299);
+        using var other = ApiWebApplicationFactory.CreateApiClient(_factory);
+        using var hit = await other.GetAsync(url);
+        Assert.Equal("HIT", hit.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("1", hit.Headers.GetValues("X-Cache-Expires-In").Single());
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await hit.Content.ReadAsStringAsync());
+        Assert.Equal(1, _provider.Calls);
+
+        _clock.Advance(1);
+        _provider.Status = HttpStatusCode.BadGateway;
+        using var failed = await _client.GetAsync(url);
+        Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+        Assert.False(failed.Headers.Contains("X-Cache"));
+        Assert.False(failed.Headers.Contains("X-Cache-Expires-In"));
+        _provider.Status = HttpStatusCode.OK;
+        using var recovered = await _client.GetAsync(url);
+        Assert.Equal("MISS", recovered.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("300", recovered.Headers.GetValues("X-Cache-Expires-In").Single());
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await recovered.Content.ReadAsStringAsync());
+        Assert.Equal(3, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task KeysSeparatePagesLimitsAndCoinIds()
+    {
+        await _client.GetStringAsync(ListUrl);
+        await _client.GetStringAsync(ListUrl + "?page=1&limit=50");
+        await _client.GetStringAsync(ListUrl + "?page=2&limit=50");
+        await _client.GetStringAsync(ListUrl + "?page=2&limit=10");
+        await _client.GetStringAsync(DetailUrl);
+        _provider.Id = 2;
+        await _client.GetStringAsync(ListUrl + "/2");
+        Assert.Equal(4, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task ListingCachesEveryValidCoinButSkipsIncompleteQuotes()
+    {
+        var second = CompleteCoin.Replace("\"id\":1", "\"id\":2");
+        _providerHandler = new FakeHttpMessageHandler(HttpStatusCode.OK, Listings(CompleteCoin, second, IncompleteCoin));
+        var listing = await _client.GetFromJsonAsync<JsonElement>(ListUrl);
+        var coins = listing.GetProperty("data");
+        Assert.Equal(2, coins.GetArrayLength());
+
+        foreach (var coin in coins.EnumerateArray())
+        {
+            var id = coin.GetProperty("id").GetInt32();
+            using var detail = await _client.GetAsync($"{ListUrl}/{id}");
+            Assert.Equal("HIT", detail.Headers.GetValues("X-Cache").Single());
+            var body = await detail.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(coin.GetRawText(), body.GetProperty("data").GetRawText());
+        }
+
+        using var incomplete = await _client.GetAsync(ListUrl + "/1027");
+        Assert.Equal(HttpStatusCode.BadGateway, incomplete.StatusCode);
+        Assert.False(incomplete.Headers.Contains("X-Cache"));
+    }
+
+    [Fact]
+    public async Task ListedCoinRemainsAvailableDuringCooldownUntilTheListingExpires()
+    {
+        await _client.GetStringAsync(ListUrl);
+        _clock.Advance(290);
+        await _client.GetStringAsync(ListUrl);
+        _provider.Status = HttpStatusCode.TooManyRequests;
+        using var unlisted = await _client.GetAsync(ListUrl + "/2");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unlisted.StatusCode);
+
+        using var listed = await _client.GetAsync(DetailUrl);
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        Assert.Equal("HIT", listed.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("10", listed.Headers.GetValues("X-Cache-Expires-In").Single());
+        _clock.Advance(10);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(DetailUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(ListUrl)).StatusCode);
+        Assert.Equal(2, _provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("2025-12-31T23:59:00Z", "240", "2026-01-01T00:00:00Z")]
+    [InlineData("2026-01-01T00:01:00Z", "300", "2026-01-01T00:01:00Z")]
+    public async Task ListingKeepsTheNewestIndividualQuote(string listingTime, string ttl, string expectedTime)
+    {
+        await _client.GetStringAsync(DetailUrl);
+        _clock.Advance(60);
+        _provider.LastUpdated = listingTime;
+        await _client.GetStringAsync(ListUrl);
+
+        using var detail = await _client.GetAsync(DetailUrl);
+        Assert.Equal("HIT", detail.Headers.GetValues("X-Cache").Single());
+        Assert.Equal(ttl, detail.Headers.GetValues("X-Cache-Expires-In").Single());
+        var body = await detail.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(DateTimeOffset.Parse(expectedTime), body.GetProperty("data").GetProperty("lastUpdatedUtc").GetDateTimeOffset());
+        Assert.Equal(2, _provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("90", 90)]
+    [InlineData(null, 60)]
+    [InlineData("invalid", 60)]
+    [InlineData("Thu, 01 Jan 2026 00:02:00 GMT", 120)]
+    public async Task CooldownBlocksMissesAcrossEndpointsButAllowsHits(string? retryAfter, int seconds)
+    {
+        var hit = await _client.GetStringAsync(DetailUrl);
+        _provider.Status = HttpStatusCode.TooManyRequests;
+        _provider.RetryAfter = retryAfter;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(ListUrl)).StatusCode);
+        _provider.Status = HttpStatusCode.OK;
+        _clock.Advance(seconds - 1);
+        Assert.Equal(hit, await _client.GetStringAsync(DetailUrl));
+        var limited = await _client.GetAsync(ListUrl + "/2");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, limited.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(1), limited.Headers.RetryAfter?.Delta);
+        Assert.Equal(2, _provider.Calls);
+
+        _clock.Advance(1);
+        await _client.GetStringAsync(ListUrl);
+        Assert.Equal(3, _provider.Calls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task InvalidProviderIdsAreFilteredAndNotCached(int? id)
+    {
+        _provider.Id = id;
+        var response = await _client.GetFromJsonAsync<JsonElement>(ListUrl);
+        Assert.Empty(response.GetProperty("data").EnumerateArray());
+        _provider.Id = 1;
+        response = await _client.GetFromJsonAsync<JsonElement>(ListUrl);
+        Assert.Single(response.GetProperty("data").EnumerateArray());
+        Assert.Equal(2, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task MissingCoinIsNotCached()
+    {
+        _provider.Id = 2;
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(DetailUrl)).StatusCode);
+        _provider.Id = 1;
+        await _client.GetStringAsync(DetailUrl);
+        Assert.Equal(2, _provider.Calls);
     }
 
     private static string Listings(params string[] coins)

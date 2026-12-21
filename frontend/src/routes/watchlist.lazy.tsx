@@ -16,12 +16,7 @@ import {
   ThemeIcon,
   Title,
 } from '@mantine/core'
-import {
-  IconArrowRight,
-  IconRefresh,
-  IconStar,
-  IconTrash,
-} from '@tabler/icons-react'
+import { IconArrowRight, IconStar, IconTrash } from '@tabler/icons-react'
 import { getMarketCoin } from '../api/getMarketCoin'
 import { getMarketCoins } from '../api/getMarketCoins'
 import { SignInButton } from '../components/AppHeader'
@@ -165,12 +160,16 @@ function SavedQuotes({
     queryKey: ['market', 'coins'],
     queryFn: ({ signal }) => getMarketCoins(signal),
     enabled: multiple,
-    staleTime: 60_000,
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
   })
-  const listed = new Map(snapshot.data?.map((coin) => [coin.id, coin]))
+  const listed = new Map(
+    multiple && snapshot.isSuccess
+      ? snapshot.data.map((coin) => [coin.id, coin])
+      : [],
+  )
   // A failed listing should not trigger a burst of up to ten detail requests.
   const fallbackIds = multiple
     ? snapshot.isSuccess
@@ -182,44 +181,35 @@ function SavedQuotes({
       queryKey: ['market', 'coin', id],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         getMarketCoin(id, signal),
-      initialData: listed.get(id),
-      initialDataUpdatedAt: snapshot.dataUpdatedAt,
-      staleTime: 60_000,
+      gcTime: 0,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       retry: false,
     })),
   })
-  const refreshing =
-    (multiple && snapshot.isFetching) || details.some((q) => q.isFetching)
-  function refresh() {
-    if (multiple) void snapshot.refetch()
-    for (const quote of details) void quote.refetch()
-  }
+  const failedDetails = details.filter((quote) => quote.isError)
 
   return (
     <Paper withBorder radius="md">
       <Group p="md" justify="space-between">
         <BrowseMarket />
-        <Button
-          color="blue.9"
-          loading={refreshing}
-          leftSection={<IconRefresh size={16} aria-hidden />}
-          onClick={refresh}
-        >
-          Refresh prices
-        </Button>
       </Group>
       {multiple && snapshot.isError && (
-        <Alert color="red" radius={0} title="Could not refresh prices">
-          Use Refresh prices to retry. Any prices shown are from an earlier
-          snapshot.
+        <Alert color="red" radius={0} title="Could not load prices">
+          <Button
+            onClick={() => void snapshot.refetch()}
+            loading={snapshot.isFetching}
+          >
+            Try again
+          </Button>
         </Alert>
       )}
       <Stack gap={0} role="list">
         {ids.map((id) => {
           const detail = details[fallbackIds.indexOf(id)]
-          const coin = detail?.data ?? listed.get(id)
+          const coin = detail?.isError
+            ? undefined
+            : (detail?.data ?? listed.get(id))
           const loading = detail?.isPending ?? (multiple && snapshot.isPending)
           const name = coin?.name ?? 'Coin #' + id
           return (
@@ -255,7 +245,6 @@ function SavedQuotes({
                       <Stack gap={3}>
                         <Text fw={600}>{formatPriceUsd(coin.priceUsd)}</Text>
                         <Text size="xs" c="dimmed">
-                          {detail?.isError && 'Previous quote · '}
                           {formatUtcTimestamp(Date.parse(coin.lastUpdatedUtc))}
                         </Text>
                       </Stack>
@@ -307,9 +296,20 @@ function SavedQuotes({
           )
         })}
       </Stack>
-      {details.some((q) => q.isError) && (
-        <Alert color="orange" radius={0}>
-          Some prices could not be updated. Use Refresh prices to retry.
+      {failedDetails.length > 0 && (
+        <Alert
+          color="orange"
+          radius={0}
+          title="Some prices could not be loaded"
+        >
+          <Button
+            onClick={() =>
+              failedDetails.forEach((quote) => void quote.refetch())
+            }
+            loading={failedDetails.some((quote) => quote.isFetching)}
+          >
+            Try again
+          </Button>
         </Alert>
       )}
       <Divider />

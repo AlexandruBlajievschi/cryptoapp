@@ -156,12 +156,16 @@ public class WatchlistEndpointTests(PostgreSqlFixture database) : IClassFixture<
         _provider.InvalidData = false;
         _provider.Status = HttpStatusCode.BadGateway;
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Add(_client, id, 2)).StatusCode);
+        _provider.Timeout = true;
+        Assert.Equal(HttpStatusCode.GatewayTimeout, (await Add(_client, id, 2)).StatusCode);
+        _provider.Timeout = false;
         _provider.Status = HttpStatusCode.TooManyRequests;
         var limited = await Add(_client, id, 2);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, limited.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), limited.Headers.RetryAfter?.Delta);
-        _provider.Timeout = true;
-        Assert.Equal(HttpStatusCode.GatewayTimeout, (await Add(_client, id, 2)).StatusCode);
+        var calls = _provider.Calls;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Add(_client, id, 2)).StatusCode);
+        Assert.Equal(calls, _provider.Calls);
         Assert.Equal(1, Assert.Single((await ReadAsync(_client)).CoinIds));
         Assert.Equal(HttpStatusCode.NoContent, (await Remove(_client, id, 1)).StatusCode);
         Assert.Empty((await ReadAsync(_client)).CoinIds);
@@ -176,8 +180,10 @@ public class WatchlistEndpointTests(PostgreSqlFixture database) : IClassFixture<
         for (var coin = 1; coin <= 9; coin++)
             Assert.Equal(HttpStatusCode.Created, (await Add(_client, id, coin)).StatusCode);
 
-        _provider.WaitForBoth = true;
+        // Identical coin requests share one outbound call.
+        _provider.WaitForBoth = otherCoin != 10;
         var responses = await Task.WhenAll(Add(_client, id, 10), Add(_client, id, otherCoin));
+        Assert.Equal(otherCoin == 10 ? 10 : 11, _provider.Calls);
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
         await AssertConflict(Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict), title);
         var coins = (await ReadAsync(_client)).CoinIds;

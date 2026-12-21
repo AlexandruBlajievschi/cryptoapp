@@ -1,4 +1,6 @@
+using System.Globalization;
 using backend.Controllers;
+using backend.Infrastructure.Caching;
 using backend.Features.Markets.GetCoins;
 using backend.Features.Markets.GetCoinById;
 using Microsoft.AspNetCore.Mvc;
@@ -7,14 +9,16 @@ namespace backend.Features.Markets;
 
 public class MarketController : BaseApiController
 {
+    private readonly TimeProvider _clock;
     private readonly MarketService _marketService;
     private readonly SentimentService _sentimentService;
     private readonly GetMarketCoinsRequestValidator _validationRules;
     private readonly GetMarketCoinRequestValidator _coinValidationRules;
 
     public MarketController(MarketService marketService, GetMarketCoinsRequestValidator validationRules,
-        GetMarketCoinRequestValidator coinValidationRules, SentimentService sentimentService)
+        GetMarketCoinRequestValidator coinValidationRules, SentimentService sentimentService, TimeProvider clock)
     {
+        _clock = clock;
         _marketService = marketService;
         _sentimentService = sentimentService;
         _validationRules = validationRules;
@@ -25,7 +29,7 @@ public class MarketController : BaseApiController
     public async Task<IActionResult> GetSentiment(CancellationToken cancellationToken)
     {
         var sentiment = await _sentimentService.GetCurrentAsync(cancellationToken);
-        return Ok(new { data = sentiment });
+        return MarketResponse(sentiment);
     }
 
     [HttpGet("coins")]
@@ -41,7 +45,7 @@ public class MarketController : BaseApiController
         }
         var coins = await _marketService.GetCoinsAsync(cancellationToken, page, limit);
 
-        return Ok(new { data = coins });
+        return MarketResponse(coins);
     }
 
     [HttpGet("coins/{id:int}")]
@@ -62,6 +66,18 @@ public class MarketController : BaseApiController
             return Problem(statusCode: StatusCodes.Status404NotFound, title: "Coin not found.");
         }
 
-        return Ok(new { data = coin });
+        return MarketResponse(coin);
+    }
+
+    private IActionResult MarketResponse<T>(CacheResult<T> result)
+    {
+        if (result.ExpiresAt is DateTimeOffset expiresAt)
+        {
+            var seconds = Math.Max(0, Math.Ceiling((expiresAt - _clock.GetUtcNow()).TotalSeconds));
+            Response.Headers["X-Cache"] = result.IsHit ? "HIT" : "MISS";
+            Response.Headers["X-Cache-Expires-In"] = seconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return Ok(new { data = result.Value });
     }
 }

@@ -8,7 +8,7 @@ public class CoinMapper
 {
     public static CoinDto? ToDto(CoinMarketCapCoin coin)
     {
-        if(string.IsNullOrWhiteSpace(coin.Name) || string.IsNullOrWhiteSpace(coin.Symbol) || coin.CmcRank == null)
+        if (coin.Id <= 0 || string.IsNullOrWhiteSpace(coin.Name) || string.IsNullOrWhiteSpace(coin.Symbol) || coin.CmcRank == null)
         {
             return null;
         }

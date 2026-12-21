@@ -1,0 +1,271 @@
+{
+  "info": {
+    "name": "CryptoGuide CG-037 market caching",
+    "description": "Run in order after restarting the API. The first listing supplies the coin ID. Both detail requests should be cache hits. Use expectedStatus 503 only during provider cooldown.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5123"
+    },
+    {
+      "key": "expectedStatus",
+      "value": "200"
+    },
+    {
+      "key": "listedCoinId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "First listing",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/coins?page=1&limit=50"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const expected = Number(pm.variables.get(\"expectedStatus\"));",
+              "pm.test(\"Expected market status\", () => pm.response.to.have.status(expected));",
+              "if (pm.response.code === 503) {",
+              "  pm.test(\"Controlled provider rate limit\", () => {",
+              "    pm.expect(pm.response.json().title).to.eql(\"Market data is temporarily unavailable. Please try again later.\");",
+              "  });",
+              "} else if (pm.response.code === 200) {",
+              "  const quotes = pm.response.json().data;",
+              "  pm.test(\"Dashboard listing contains a valid coin\", () => {",
+              "    pm.expect(quotes.length).to.be.within(1, 50);",
+              "    pm.expect(quotes[0].id).to.be.above(0);",
+              "    pm.expect(Date.parse(quotes[0].lastUpdatedUtc)).to.be.above(0);",
+              "  });",
+              "  pm.variables.set(\"listedCoinId\", String(quotes[0].id));",
+              "  pm.variables.set(\"firstList\", JSON.stringify(quotes));",
+              "}",
+              "pm.test(\"Cache headers\", () => {",
+              "  const headers = pm.response.headers;",
+              "  if (pm.response.code !== 200) {",
+              "    pm.expect(headers.has(\"X-Cache\")).to.eql(false);",
+              "    pm.expect(headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "    return;",
+              "  }",
+              "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  pm.expect(ttl).to.be.within(1, 300);",
+              "  pm.expect(headers.get(\"X-Cache\")).to.be.oneOf([\"MISS\", \"HIT\"]);",
+              "  pm.variables.set(\"listingTtl\", ttl);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Same listing, reordered parameters",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/coins?limit=50&page=1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const expected = Number(pm.variables.get(\"expectedStatus\"));",
+              "pm.test(\"Expected market status\", () => pm.response.to.have.status(expected));",
+              "if (pm.response.code === 503) {",
+              "  pm.test(\"Controlled provider rate limit\", () => {",
+              "    pm.expect(pm.response.json().title).to.eql(\"Market data is temporarily unavailable. Please try again later.\");",
+              "    pm.expect(Number(pm.response.headers.get(\"Retry-After\"))).to.be.above(0);",
+              "  });",
+              "} else if (pm.response.code === 200) {",
+              "  const quotes = pm.response.json().data;",
+              "  pm.test(\"Same listing\", () => pm.expect(quotes).to.eql(JSON.parse(pm.variables.get(\"firstList\"))));",
+              "}",
+              "pm.test(\"Cache headers\", () => {",
+              "  const headers = pm.response.headers;",
+              "  if (pm.response.code !== 200) {",
+              "    pm.expect(headers.has(\"X-Cache\")).to.eql(false);",
+              "    pm.expect(headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "    return;",
+              "  }",
+              "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  pm.expect(ttl).to.be.within(1, 300);",
+              "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
+              "  const previous = pm.variables.get(\"listingTtl\");",
+              "  if (previous !== undefined) pm.expect(ttl).to.be.at.most(Number(previous));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Open a listed coin",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/coins/{{listedCoinId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const expected = Number(pm.variables.get(\"expectedStatus\"));",
+              "pm.test(\"Expected market status\", () => pm.response.to.have.status(expected));",
+              "if (pm.response.code === 503) {",
+              "  pm.test(\"Controlled provider rate limit\", () => {",
+              "    pm.expect(pm.response.json().title).to.eql(\"Market data is temporarily unavailable. Please try again later.\");",
+              "    pm.expect(Number(pm.response.headers.get(\"Retry-After\"))).to.be.above(0);",
+              "  });",
+              "} else if (pm.response.code === 200) {",
+              "  const quotes = pm.response.json().data;",
+              "  pm.test(\"Same listed coin\", () => pm.expect(quotes.id).to.eql(Number(pm.variables.get(\"listedCoinId\"))));",
+              "  pm.variables.set(\"firstCoin\", JSON.stringify(quotes));",
+              "}",
+              "pm.test(\"Cache headers\", () => {",
+              "  const headers = pm.response.headers;",
+              "  if (pm.response.code !== 200) {",
+              "    pm.expect(headers.has(\"X-Cache\")).to.eql(false);",
+              "    pm.expect(headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "    return;",
+              "  }",
+              "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  pm.expect(ttl).to.be.within(1, 300);",
+              "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
+              "  pm.variables.set(\"detailTtl\", ttl);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repeat listed coin detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/coins/{{listedCoinId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const expected = Number(pm.variables.get(\"expectedStatus\"));",
+              "pm.test(\"Expected market status\", () => pm.response.to.have.status(expected));",
+              "if (pm.response.code === 503) {",
+              "  pm.test(\"Controlled provider rate limit\", () => {",
+              "    pm.expect(pm.response.json().title).to.eql(\"Market data is temporarily unavailable. Please try again later.\");",
+              "    pm.expect(Number(pm.response.headers.get(\"Retry-After\"))).to.be.above(0);",
+              "  });",
+              "} else if (pm.response.code === 200) {",
+              "  const quotes = pm.response.json().data;",
+              "  pm.test(\"Same detail\", () => pm.expect(quotes).to.eql(JSON.parse(pm.variables.get(\"firstCoin\"))));",
+              "}",
+              "pm.test(\"Cache headers\", () => {",
+              "  const headers = pm.response.headers;",
+              "  if (pm.response.code !== 200) {",
+              "    pm.expect(headers.has(\"X-Cache\")).to.eql(false);",
+              "    pm.expect(headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "    return;",
+              "  }",
+              "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  pm.expect(ttl).to.be.within(1, 300);",
+              "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
+              "  const previous = pm.variables.get(\"detailTtl\");",
+              "  if (previous !== undefined) pm.expect(ttl).to.be.at.most(Number(previous));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/coins/0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400 before any provider call\", () => pm.response.to.have.status(400));",
+              "pm.test(\"No cache headers on invalid input\", () => {",
+              "  pm.expect(pm.response.headers.has(\"X-Cache\")).to.eql(false);",
+              "  pm.expect(pm.response.headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid page",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/coins?page=0"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400 before any provider call\", () => pm.response.to.have.status(400));",
+              "pm.test(\"No cache headers on invalid input\", () => {",
+              "  pm.expect(pm.response.headers.has(\"X-Cache\")).to.eql(false);",
+              "  pm.expect(pm.response.headers.has(\"X-Cache-Expires-In\")).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

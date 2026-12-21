@@ -6,7 +6,6 @@ import {
   Badge,
   Button,
   Divider,
-  Flex,
   Group,
   TextInput,
   Paper,
@@ -44,7 +43,7 @@ function Dashboard() {
   } = useQuery({
     queryKey: ['market', 'coins'],
     queryFn: ({ signal }) => getMarketCoins(signal),
-    staleTime: 60_000,
+    gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
@@ -72,36 +71,17 @@ function Dashboard() {
 
   return (
     <Stack gap="lg" c="dark.8">
-      <Flex
-        component="header"
-        direction={{ base: 'column', sm: 'row' }}
-        align={{ base: 'stretch', sm: 'center' }}
-        justify="space-between"
-        gap="lg"
-      >
-        <Stack gap="xs">
-          <Text size="xs" c="teal.8" fw={700} tt="uppercase" lts={1}>
-            Explore the market
-          </Text>
-          <Title order={1} fz={{ base: 28, sm: 36 }} lts={-1}>
-            Crypto market overview
-          </Title>
-          <Text c="dimmed">
-            Get to know the top 50 cryptocurrencies, one metric at a time.
-          </Text>
-        </Stack>
-        <Button
-          color="blue.9"
-          size="md"
-          radius="md"
-          disabled={isPending}
-          loading={isFetching && !isPending}
-          w={{ base: '100%', sm: 'auto' }}
-          onClick={() => void refetch()}
-        >
-          Refresh prices
-        </Button>
-      </Flex>
+      <Stack component="header" gap="xs">
+        <Text size="xs" c="teal.8" fw={700} tt="uppercase" lts={1}>
+          Explore the market
+        </Text>
+        <Title order={1} fz={{ base: 28, sm: 36 }} lts={-1}>
+          Crypto market overview
+        </Title>
+        <Text c="dimmed">
+          Get to know the top 50 cryptocurrencies, one metric at a time.
+        </Text>
+      </Stack>
       {isPending && <MarketTableSkeleton rows={batchSize} />}
       {isError && (
         <Alert
@@ -113,14 +93,13 @@ function Dashboard() {
           p="lg"
           title={
             <Title order={2} size="h4">
-              {coins ? 'Could not update prices' : 'Market data is unavailable'}
+              Market data is unavailable
             </Title>
           }
         >
           <Text size="sm" c="dark.7">
-            {coins
-              ? 'Previously loaded quotes are still shown below. Check their timestamps before using them.'
-              : 'We could not load market prices. The service may be temporarily unavailable. Please try again.'}
+            We could not load market prices. The service may be temporarily
+            unavailable. Please try again.
           </Text>
           <Button
             mt="md"
@@ -133,7 +112,7 @@ function Dashboard() {
           </Button>
         </Alert>
       )}
-      {coins && (
+      {coins && !isError && (
         <Paper
           component="section"
           withBorder
@@ -195,8 +174,8 @@ function Dashboard() {
                 No coins to show yet
               </Title>
               <Text c="dimmed">
-                The market service returned an empty list. Use Refresh prices to
-                check again.
+                The market service returned an empty list. Please check back
+                later.
               </Text>
             </Stack>
           ) : (

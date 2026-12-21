@@ -124,60 +124,24 @@ describe('Coin details', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('keeps the old quote and retrieval time when refresh fails', async () => {
-    // Arrange
+  it('requests a new quote on re-entry and offers retry only after failure', async () => {
     const api = mockFetch()
     api
       .mockResolvedValueOnce(jsonResponse({ data: bitcoin }))
+      .mockResolvedValueOnce(jsonResponse({ data: [bitcoin] }))
       .mockResolvedValueOnce(jsonResponse({}, 503))
-    const { user } = await renderPage('/coins/1')
-    await screen.findByRole('heading', { name: 'Bitcoin' })
-    const retrievalTime = screen
-      .getByText(/Retrieved:/)
-      .querySelector('time')?.dateTime
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Refresh price' }))
-    // Assert
-    expect(await screen.findByText('Could not update this coin')).toBeVisible()
-    expect(screen.getByText('$60,000.50')).toBeVisible()
-    expect(screen.getByText(/Retrieved:/).querySelector('time')?.dateTime).toBe(
-      retrievalTime,
-    )
-  })
-
-  it('keeps the current quote while refreshing, then displays the new price and quote time', async () => {
-    // Arrange
-    const api = mockFetch()
-    const refresh = pendingResponse()
-    api
-      .mockResolvedValueOnce(jsonResponse({ data: bitcoin }))
-      .mockReturnValueOnce(refresh.response)
-    const { user } = await renderPage('/coins/1')
-    await screen.findByRole('heading', { name: 'Bitcoin' })
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Refresh price' }))
-
-    // Assert: the current snapshot remains until the new one arrives.
-    expect(
-      screen.getByText('Updating quote. Your current snapshot stays visible.'),
-    ).toBeVisible()
-    expect(screen.getByText('$60,000.50')).toBeVisible()
-    await act(async () => {
-      refresh.finish(
-        jsonResponse({
-          data: {
-            ...bitcoin,
-            priceUsd: 61000,
-            lastUpdatedUtc: '2026-12-12T11:00:00Z',
-          },
-        }),
+      .mockResolvedValueOnce(
+        jsonResponse({ data: { ...bitcoin, priceUsd: 61000 } }),
       )
-    })
+    const { user } = await renderPage('/coins/1')
+    await screen.findByRole('heading', { name: 'Bitcoin' })
+    expect(screen.queryByRole('button', { name: 'Refresh price' })).toBeNull()
+    await user.click(screen.getByRole('link', { name: 'Back to market' }))
+    await user.click(await screen.findByRole('link', { name: 'Bitcoin' }))
+    expect(await screen.findByText('Coin data is unavailable')).toBeVisible()
+    expect(screen.queryByText('$60,000.50')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('$61,000.00')).toBeVisible()
-    expect(
-      screen.getByText(/Quote updated:/).querySelector('time'),
-    ).toHaveAttribute('datetime', '2026-12-12T11:00:00.000Z')
   })
 
   it('does not show the previous coin while a different coin is loading', async () => {

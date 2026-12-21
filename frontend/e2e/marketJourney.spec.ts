@@ -25,7 +25,9 @@ it('a dashboard row opens the correct coin and returns to the market', async ({
   await expect(
     page.getByRole('heading', { name: 'Litecoin', exact: true }),
   ).toBeVisible()
+  const listing = page.waitForRequest('**/api/market/coins?limit=50')
   await page.getByRole('link', { name: 'Back to market' }).click()
+  await listing
   await expect(
     page.getByRole('link', { name: 'Bitcoin', exact: true }),
   ).toBeVisible()
@@ -203,8 +205,9 @@ it('appends ten rows on scroll and searches and sorts all 50 coins locally', asy
     page.getByRole('button', { name: 'Show more coins' }),
   ).toHaveCount(0)
   expect(requests).toBe(initialRequests)
-  await page.getByRole('button', { name: 'Refresh prices' }).click()
-  await expect.poll(() => requests).toBe(initialRequests + 1)
+  await expect(
+    page.getByRole('button', { name: 'Refresh prices' }),
+  ).toHaveCount(0)
   await expect(rows).toHaveCount(50)
   await rows.last().click()
   await expect(page).toHaveURL(/\/coins\/1$/)

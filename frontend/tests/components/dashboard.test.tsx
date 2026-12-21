@@ -78,52 +78,21 @@ describe('Dashboard: loading and failures', () => {
   })
 })
 
-describe('Dashboard: refreshing prices', () => {
-  it('keeps the previous prices visible while a refresh is pending', async () => {
-    // Arrange
-    const api = mockFetch()
-    const refresh = pendingResponse()
-    api
-      .mockResolvedValueOnce(jsonResponse({ data: [bitcoin] }))
-      .mockReturnValueOnce(refresh.response)
-    const { user } = await renderPage()
-    await screen.findByRole('link', { name: 'Bitcoin' })
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Refresh prices' }))
-    // Assert
-    expect(
-      await screen.findByText(
-        'Updating quotes. Your current snapshot stays visible.',
-      ),
-    ).toBeVisible()
-    expect(screen.getByText('$60,000.50')).toBeVisible()
-    await act(async () => {
-      refresh.finish(jsonResponse({ data: [{ ...bitcoin, priceUsd: 61000 }] }))
-    })
-    expect(await screen.findByText('$61,000.00')).toBeVisible()
-  })
-
-  it('keeps prices and retrieval time when refresh fails', async () => {
-    // Arrange
+describe('Dashboard: market requests', () => {
+  it('checks the API on return and hides expired prices on failure', async () => {
     const api = mockFetch()
     api
       .mockResolvedValueOnce(jsonResponse({ data: [bitcoin] }))
+      .mockResolvedValueOnce(jsonResponse({ data: bitcoin }))
       .mockResolvedValueOnce(jsonResponse({}, 503))
     const { user } = await renderPage()
-    await screen.findByRole('link', { name: 'Bitcoin' })
-    const retrievalTime = screen
-      .getByText(/Retrieved:/)
-      .querySelector('time')?.dateTime
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Refresh prices' }))
-    // Assert
-    expect(
-      await screen.findByRole('heading', { name: 'Could not update prices' }),
-    ).toBeVisible()
-    expect(screen.getByText('$60,000.50')).toBeVisible()
-    expect(screen.getByText(/Retrieved:/).querySelector('time')?.dateTime).toBe(
-      retrievalTime,
+    await user.click(await screen.findByRole('link', { name: 'Bitcoin' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'Back to market' }),
     )
+    expect(await screen.findByText('Market data is unavailable')).toBeVisible()
+    expect(screen.queryByText('$60,000.50')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Refresh prices' })).toBeNull()
   })
 
   it('keeps search and sorting when a new snapshot changes the order', async () => {
@@ -135,7 +104,7 @@ describe('Dashboard: refreshing prices', () => {
         data: [bitcoin, ethereum, { ...litecoin, priceUsd: 80000 }],
       }),
     )
-    const { user } = await renderPage()
+    const { user, queryClient } = await renderPage()
     await screen.findByRole('link', { name: 'Bitcoin' })
     await user.type(
       screen.getByRole('textbox', { name: 'Search coins' }),
@@ -146,7 +115,9 @@ describe('Dashboard: refreshing prices', () => {
     )
     expect(displayedCoinNames()).toEqual(['Litecoin', 'Bitcoin'])
     // Act
-    await user.click(screen.getByRole('button', { name: 'Refresh prices' }))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['market'] })
+    })
     // Assert
     await waitFor(() =>
       expect(displayedCoinNames()).toEqual(['Bitcoin', 'Litecoin']),
@@ -233,20 +204,21 @@ describe('Dashboard: using the table', () => {
     )
   })
 
-  it('reuses fresh market data after visiting a coin and returning', async () => {
+  it('requests a new snapshot after visiting a coin and returning', async () => {
     // Arrange
     const api = mockFetch()
     api
       .mockResolvedValueOnce(jsonResponse({ data: [bitcoin] }))
       .mockResolvedValueOnce(jsonResponse({ data: bitcoin }))
+      .mockResolvedValueOnce(jsonResponse({ data: [litecoin] }))
     const { user } = await renderPage()
     await user.click(await screen.findByRole('link', { name: 'Bitcoin' }))
     await screen.findByRole('heading', { name: 'Bitcoin' })
     // Act
     await user.click(screen.getByRole('link', { name: 'Back to market' }))
     // Assert
-    expect(await screen.findByRole('link', { name: 'Bitcoin' })).toBeVisible()
-    expect(api).toHaveBeenCalledTimes(2)
+    expect(await screen.findByRole('link', { name: 'Litecoin' })).toBeVisible()
+    expect(api).toHaveBeenCalledTimes(3)
   })
 })
 

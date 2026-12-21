@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using backend.Infrastructure.ExternalApis.AlternativeMe;
+using backend.Infrastructure.ExternalApis.CoinMarketCap;
+using backend.Test.TestDoubles.Http;
+using Microsoft.Extensions.Caching.Memory;
 using backend.Test.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,13 +19,20 @@ public class SentimentEndpointTests : IDisposable
 
     private readonly ApiWebApplicationFactory _factory;
     private readonly HttpClient _client;
+    private readonly TestClock _clock = new();
+    private readonly FakeCoinMarketCapHandler _coins = new();
     private readonly ProviderHandler _provider = new();
 
     public SentimentEndpointTests()
     {
         _factory = new ApiWebApplicationFactory(configureServices: services =>
+        {
+            services.AddSingleton<TimeProvider>(_clock);
+            services.Configure<MemoryCacheOptions>(options => options.Clock = _clock);
+            services.AddHttpClient<CoinMarketCapClient>().ConfigurePrimaryHttpMessageHandler(() => _coins);
             services.AddHttpClient<AlternativeMeClient>(client => client.Timeout = TimeSpan.FromMilliseconds(250))
-                .ConfigurePrimaryHttpMessageHandler(() => _provider));
+                .ConfigurePrimaryHttpMessageHandler(() => _provider);
+        });
         _client = ApiWebApplicationFactory.CreateApiClient(_factory);
     }
 
@@ -161,12 +171,52 @@ public class SentimentEndpointTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
     }
 
+    [Fact]
+    public async Task SentimentExpiresAfterOneHourIndependentlyOfQuotes()
+    {
+        using var first = await _client.GetAsync(Url);
+        Assert.Equal("MISS", first.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("3600", first.Headers.GetValues("X-Cache-Expires-In").Single());
+        await _client.GetStringAsync("/api/market/coins/1");
+        _clock.Advance(300);
+        using var hit = await _client.GetAsync(Url);
+        Assert.Equal("HIT", hit.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("3300", hit.Headers.GetValues("X-Cache-Expires-In").Single());
+        await _client.GetStringAsync("/api/market/coins/1");
+        Assert.Equal(1, _provider.Calls);
+        Assert.Equal(2, _coins.Calls);
+
+        _clock.Advance(3300);
+        using var expired = await _client.GetAsync(Url);
+        Assert.Equal("MISS", expired.Headers.GetValues("X-Cache").Single());
+        Assert.Equal("3600", expired.Headers.GetValues("X-Cache-Expires-In").Single());
+        Assert.Equal(2, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task SentimentStillLoadsDuringCoinMarketCapCooldown()
+    {
+        _coins.Status = HttpStatusCode.TooManyRequests;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync("/api/market/coins")).StatusCode);
+
+        var data = await GetDataAsync();
+        Assert.Equal(72, data.GetProperty("score").GetInt32());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync("/api/market/coins/1")).StatusCode);
+        Assert.Equal(1, _coins.Calls);
+    }
+
     private async Task<JsonElement> GetDataAsync()
     {
         using var response = await _client.GetAsync(Url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return json.RootElement.GetProperty("data").Clone();
+        var data = json.RootElement.GetProperty("data");
+        if (!data.GetProperty("isAvailable").GetBoolean())
+        {
+            Assert.False(response.Headers.Contains("X-Cache"));
+            Assert.False(response.Headers.Contains("X-Cache-Expires-In"));
+        }
+        return data.Clone();
     }
 
     private static void AssertUnavailable(JsonElement data)

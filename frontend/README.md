@@ -12,7 +12,7 @@ Mantine supplies the base styles through `@mantine/core/styles.css`. The app and
 
 1. Visit Home and Dashboard. The scrollbar gutter stays reserved so the header remains aligned. Open Sign in, switch to Register and close with Escape, the close button or the backdrop. The URL and page state should stay intact. At 320px the menu opens in a drawer. Verify Escape closes it, selecting a link navigates and the account action stays on the right.
 2. Throttle the network in DevTools and reload Dashboard, a coin, Learn and Account. Open a lesson, glossary and quiz. Each initial request should show a matching placeholder until data arrives. There is no timer, so fast responses can finish before the browser paints the placeholder.
-3. Refresh prices with a table visible. The table should remain usable. Return from a coin within the 60-second cache window and check that cached rows appear immediately. Scrolling appends ten rows at a time without fetching more prices.
+3. Open a coin and return to the dashboard. Verify the browser requests the snapshot again. Scrolling appends ten rows at a time without fetching more prices.
 4. Emulate reduced motion and confirm the Mantine skeletons stop pulsing. Loading content appears directly without a separate fade.
 
 ## Prerequisites
@@ -74,14 +74,14 @@ Start PostgreSQL, the backend and frontend with `make up` from the repository ro
 
 - Vite forwards `/api` requests to `http://localhost:5123`. The browser requests `/api/market/coins?limit=50`; provider requests remain in the backend.
 - `src/api/getMarketCoins.ts` requests the first 50 coins and unwraps the backend's `{ data: [...] }` response. Shared coin and list response types live in `src/types/market.ts`. Shared JSON HTTP helpers (`getJson`, `postJson`, `putJson`, `patchJson`, `deleteJson`), status checks, timeout and cancellation live in `src/lib/http.ts`. POST/PUT/PATCH serialize an optional JSON body and set Content-Type only when a body is provided. Successful empty responses (including HTTP 204) return `undefined`; mutation helpers default to a `void` response type. Specify the response type when an endpoint returns JSON. Keep each future API call in its own file in `src/api/` for now.
-- A single `QueryClient` is provided in `src/main.tsx`. Dashboard uses TanStack Query with a fixed market-coins query key, a 60-second fresh-data window and a 15-second request timeout. Automatic retries, window-focus refreshes and reconnect refreshes are disabled for this request; errors offer a manual retry. There is no polling interval. Returning to Dashboard after the cached data becomes stale can still refresh it.
+- Market queries check the API on page entry and release inactive data. The backend shares quotes for five minutes from the first successful fetch. There is no polling, automatic retry, focus or reconnect refresh. An open page keeps its snapshot until navigation or reload.
 - Dashboard URL search parameters do not control this request. Infinite scrolling is deferred; the current request always loads the first 50 coins.
-- Navigating away and back within the freshness window reuses cached coins without another request. The cache is in memory and resets on page reload; it does not replace backend provider caching.
+- Navigating back sends a new API request. Reloading the browser leaves the shared backend cache intact.
 - Dashboard uses the CG-008 market table described below, with loading, empty and error states.
 
 To inspect the connection, open browser DevTools, select Network, reload Dashboard and inspect the market-coins request: HTTP 200 with a `data` array. The existing `docs/api/CryptoGuide.postman_collection.json` and `docs/api/Market.http` can inspect the same backend endpoint directly at `http://localhost:5123`.
 
-To check failure behavior, stop the backend and reload Dashboard to clear the in-memory cache. A controlled error and a Try again button should appear. Restart the backend and select Try again to recover.
+To check failure behavior, stop the backend and reload Dashboard. A controlled error and a Try again button should appear. Restart the backend and select Try again to recover.
 
 Verification: headless Edge rendered 50 coins from the real backend through Vite. Temporary local API checks covered loading, cached navigation without another request, empty results, HTTP errors, malformed responses, timeout, manual retry and stopped-backend behavior without interrupting the real backend. No browser runtime errors occurred.
 
@@ -93,9 +93,9 @@ Dashboard-specific code lives in `src/routes/dashboard/`: `route.lazy.tsx` defin
 - Percentage badges use a fixed 104x24 size. Changes of at least 1,000% use compact labels such as +1.5k%; hover or keyboard focus reveals the full percentage, which is also available to screen readers. Positive/negative badges use pale backgrounds with dark text, and failure panels use a pale background with a contrasting blue retry button.
 - The centered light-gray table footer groups metric definitions, the CoinMarketCap source link and the learning note, using gray text. Source and learning notes appear only in this footer. Redundant table caption and scrolling-instruction text are removed; the scroll region remains keyboard accessible. Oldest quote is the earliest provider `lastUpdatedUtc` in the displayed list; Retrieved is when the client received the snapshot. Both use UTC. Missing or invalid quote timestamps display Unavailable.
 - On narrow screens the table scrolls horizontally within its own focusable region. Tab to it and use the arrow keys to reach the remaining columns; the page itself stays within the viewport.
-- Refresh prices requests a new snapshot manually. A failed refresh preserves the existing rows and timestamps and displays a warning with Try again. Initial loading, initial failure and empty results have separate UI states.
+- A failed request shows Try again. Initial loading, failure and empty results have separate UI states.
 
-For acceptance, open `/dashboard`, inspect all six columns on desktop and at 320px width, scroll the table with touch/keyboard, and verify signed changes, small prices, source and timestamps. Stop the backend and use Refresh prices to see the saved-data warning; reload to see the initial error; restart the backend and use Try again to recover.
+For acceptance, open `/dashboard`, inspect all six columns on desktop and at 320px width, scroll the table with touch/keyboard, and verify signed changes, small prices, source and timestamps. Block the market request and reload to see an error. Unblock it and use Try again to recover.
 
 The current Mantine preview was checked with 50 contract-shaped fixture coins at 1440, 768, 375 and 320px widths, including loading/empty/error/retry and failed-refresh data retention. Sixteen focused assertions covered formatting and quote timestamps. Desktop and mobile screenshots were inspected. The live backend returned HTTP 503 during the final check, and the controlled initial error rendered correctly; the developer reviewed the Dashboard UI and approved commit/push after the presentation fixes. Final table regression checks used fixture data at desktop, tablet and mobile widths. These checks are temporary scripts; a persistent frontend regression suite remains test debt.
 
@@ -106,7 +106,7 @@ Click a dashboard row or follow its coin-name link to `/coins/:id` (for example 
 - `src/routes/coins/$id/route.lazy.tsx` loads the coin from `GET /api/market/coins/{id}` using `src/api/getMarketCoin.ts`. Both this GET and the list GET have no request body and require no login. Provider calls remain in the backend.
 - Shared coin types and formatters live in `src/types/market.ts` and `src/lib/marketFormat.ts`; dashboard-specific components remain colocated. Both market screens use `src/components/MarketFooter.tsx` for the same centered gray definitions, source link and learning note; coin details add centered quote/retrieval timestamps within that footer. `HttpError` in `src/lib/http.ts` exposes the numeric HTTP status for reliable error classification.
 - The screen shows name, symbol, price, signed 24-hour change, market cap, 24-hour volume and rank. Each metric has a visible beginner definition. Source, provider quote time and client retrieval time are shown in UTC.
-- Each coin has its own query cache entry with a 60-second freshness window, manual refresh, no polling or automatic retries, and no focus/reconnect refresh. A failed refresh retains the previous snapshot and timestamps and offers Try again. Data from a different coin is not used as placeholder data.
+- Each coin has its own query key. Opening a coin checks the backend cache. Previous prices are hidden on error and Try again requests the coin again.
 - Unknown coins (HTTP 404) show Coin not found. Invalid URL IDs show Invalid coin ID without calling the API. IDs must be positive decimal integers within the backend's signed 32-bit range. Other unsuccessful responses, malformed JSON and invalid detail payloads show a service error with manual retry. Back to market is available in every state, including direct visits.
 
 Manual acceptance:
@@ -114,14 +114,14 @@ Manual acceptance:
 1. Start the frontend and backend as above. Open `/dashboard`, click a row, and check that `/coins/{id}` and the Network request use the coin ID rather than rank. Tab to a coin-name link and press Enter; also check opening it in a new tab.
 2. Directly open and reload `/coins/1`. Compare the displayed fields with `GET http://localhost:5123/api/market/coins/1` in Postman (no body). Check the definitions and timestamps at desktop and 320px width.
 3. For an absent ID, obtain a confirmed 404 from `GET /api/market/coins/{id}` or use a controlled fixture, then open the corresponding frontend URL. Expect Coin not found and a working Back to market link. `/coins/0`, `/coins/abc` and `/coins/2147483648` should show Invalid coin ID without a detail request.
-4. Stop the backend and refresh an already loaded coin: the previous snapshot should remain with a warning. Reload to clear the cache and see the initial error. Restart the backend and use Try again to recover.
-5. Navigate between two coins and back within 60 seconds: each must show its own data, and returning to a fresh cache entry should not request it again. The dashboard's percentage tooltip and narrow-screen table scrolling should still work.
+4. Block the coin request and reload. Unblock it and select Try again to recover.
+5. Navigate between two coins and back. Each page requests its own ID again. Verify live cache hits in the backend logs.
 
 Agent verification on 12 December 2026: 83 headless Edge assertions passed across 1440px and 320px widths using intercepted contract-shaped API responses. Coverage included row and keyboard navigation, direct reload, cache isolation/reuse, definitions, timestamps, loading, 404, invalid IDs without requests, 502/503/504, malformed JSON/payloads, mismatched response IDs, cancellation, retry recovery and failed-refresh data retention. No browser runtime errors occurred; desktop/mobile screenshots were visually inspected. These are temporary verification scripts; a persistent frontend regression suite remains test debt. The developer reviewed the screen and footer and requested commit/push after presentation changes. Developer confirmed manual real-backend normal/error acceptance on 12 December 2026; CG-009 is Done. Implementation is committed and pushed in `f147de8`.
 
 ## Market search and sorting (CG-010)
 
-The dashboard fetches up to 50 quotes per snapshot and renders the first ten rows. Approaching the bottom adds ten more from the same snapshot. Tall screens can show additional batches immediately. The Show more coins button also works without automatic scrolling. Search and sorting run across the entire snapshot before rendering and reset the visible batch. Refresh keeps the current row limit, search and sort.
+The dashboard fetches up to 50 quotes per snapshot and renders the first ten rows. Approaching the bottom adds ten more from the same snapshot. Tall screens can show additional batches immediately. The Show more coins button also works without automatic scrolling. Search and sorting run across the entire snapshot before rendering and reset the visible batch.
 
 Dashboard searches and sorts the coins already returned by `GET /api/market/coins?limit=50` (no body or login). The page introduction identifies the top 50 market dataset; local controls do not make extra API calls.
 
@@ -130,7 +130,7 @@ Dashboard searches and sorts the coins already returned by `GET /api/market/coin
 - Each heading is a keyboard-accessible button: Enter and Space work like clicks. Arrows show the active sort direction, `aria-sort` reports the current ordering, and the button's accessible name describes its next action. Switching columns starts the new column ascending.
 - A third click restores default rank ordering while preserving the search. Per developer preference there is no sort dropdown, Reset view button, dataset-help text or Showing X of Y text. Numeric ties use ascending rank then ID for consistent ordering; unavailable selected metric values sort last.
 - No matches shows a useful message suggesting a different name/symbol or clearing the search. Sort headers and the shared footer remain available. The message sits outside the horizontal scroll region so it stays readable on mobile. Empty API datasets and initial service failures keep their existing separate states.
-- Refresh preserves the selected search and sort, then recomputes results from the new snapshot. Failed refreshes preserve the previous filtered/sorted results and snapshot timestamps. Local search/sort state resets on a full reload or when Dashboard unmounts.
+- Local search and sorting reset when Dashboard unmounts or the page reloads.
 - `src/routes/dashboard/-marketView.ts` derives a new sorted array without modifying TanStack Query's cached array or coin objects. Quote freshness still describes the complete loaded snapshot.
 
 Manual acceptance:
@@ -138,7 +138,7 @@ Manual acceptance:
 1. Open `/dashboard` with data loaded. Search for a loaded name and then its symbol using mixed case and surrounding spaces. Confirm the rows match; clearing the input restores the loaded dataset.
 2. Click each of the six column headings three times. Expect ascending, descending, then default rank order. Check alphabetical name/symbol ordering and numeric price/change/cap ordering. Switch columns and confirm the new column starts ascending.
 3. Combine a search with header sorting. The third click should restore default ordering while retaining the search. Search for `no-such-coin` to see the no-match message, then clear the input to recover. Repeat using Tab/Enter/Space and a 320px viewport, and open a filtered coin's detail link.
-4. In Network, verify that typing and clicking headers make no API requests. Refresh prices with a search/sort active; the selected view should remain and recompute from the latest snapshot. If refresh fails, the prior results and timestamps should remain.
+4. In Network, verify that typing and clicking headers make no API requests. Verify there is no price refresh button.
 
 Search/sort scenarios now live in `tests/unit/marketSearchAndSort.test.ts`, with named coin fixtures and direct expected results. Run `npm test` for the complete unit/component suite. See the [frontend test guide](tests/README.md) for all test files, readable examples and browser-test setup.
 
@@ -245,8 +245,8 @@ Run `npm run test:e2e -- account.spec.ts` for the desktop and mobile account sce
 Run `make up` from the repository root with the usual market API configuration. Use test accounts. Live saves validate the coin with CoinMarketCap and can use API quota.
 
 1. While signed out, open `/watchlist` and check for the sign-in prompt. Visit `/coins/1` and use **Sign in to save**. Logging in should keep you on Bitcoin.
-2. Select **Add to watchlist**. Verify the button changes to **Remove from watchlist**. On narrow screens the labels are **Save** and **Remove**. Check that **Refresh price** stays beside the button in both states. Open **Watchlist** from the main navigation, check the count, price, 24-hour change and timestamp, then refresh prices. A fresh request can return the same price.
+2. Select **Add to watchlist**. Verify the button changes to **Remove from watchlist**. On narrow screens the labels are **Save** and **Remove**. Open **Watchlist** from the main navigation, check the count, price, 24-hour change and timestamp. Reopen the watchlist to request prices again.
 3. Reload and sign out. A different account should see only its own list. Sign back in with the first account and verify Bitcoin remains saved.
 4. Open Bitcoin from the list and remove it on the coin page. Save it again and remove it from the list. Removing the last coin should show the empty state.
 5. Save ten distinct coins. On an eleventh coin, verify the full message and **Manage watchlist** link. Remove one and check that the eleventh can now be saved.
-6. With a saved coin, block `*/api/market/coins*` in browser developer tools and reload the watchlist. Verify removal remains available. Unblock requests and select **Refresh prices** to recover. Repeat the main flow on a narrow screen.
+6. With a saved coin, block `*/api/market/coins*` in browser developer tools and reload the watchlist. Verify removal remains available. Unblock requests and select **Try again** to recover. Repeat the main flow on a narrow screen.
