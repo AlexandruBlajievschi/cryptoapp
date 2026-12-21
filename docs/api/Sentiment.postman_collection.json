@@ -1,0 +1,85 @@
+{
+  "info": {
+    "name": "CryptoGuide CG-022 market sentiment",
+    "description": "Source: Alternative.me. Run both requests in order. For an offline API process set expectedAvailable to false. Check API logs for outbound call counts.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5123"
+    },
+    {
+      "key": "expectedAvailable",
+      "value": "true"
+    }
+  ],
+  "item": [
+    {
+      "name": "Current sentiment",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/sentiment"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const reading = pm.response.json().data;",
+              "const available = String(pm.variables.get(\"expectedAvailable\")) === \"true\";",
+              "pm.test(\"Expected availability\", () => pm.expect(reading.isAvailable).to.eql(available));",
+              "pm.test(\"Source: Alternative.me | Reading or explicit missing data\", () => {",
+              "  if (available) {",
+              "    pm.expect(Number.isInteger(reading.score)).to.eql(true);",
+              "    pm.expect(reading.score).to.be.within(0, 100);",
+              "    pm.expect(reading.classification.trim()).to.not.be.empty;",
+              "    pm.expect(reading.timestamp).to.match(/(Z|\\+00:00)$/);",
+              "    pm.expect(Date.parse(reading.timestamp)).to.be.above(0);",
+              "  } else {",
+              "    pm.expect(reading).to.eql({ isAvailable: false, score: null, classification: null, timestamp: null });",
+              "  }",
+              "});",
+              "pm.variables.set(\"firstReading\", JSON.stringify(reading));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repeat sentiment request",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/market/sentiment"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Same reading in this run\", () => {",
+              "  pm.expect(pm.response.json().data).to.eql(JSON.parse(pm.variables.get(\"firstReading\")));",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

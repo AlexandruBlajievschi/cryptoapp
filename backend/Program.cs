@@ -9,6 +9,7 @@ using backend.Features.Markets.GetCoinById;
 using backend.Features.Watchlists;
 using backend.Features.Watchlists.AddCoin;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
+using backend.Infrastructure.ExternalApis.AlternativeMe;
 using backend.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,13 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<RegisterRequestValidator>();
 builder.Services.AddScoped<MarketService>();
+builder.Services.AddScoped<SentimentService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<AlternativeMeClient>(client =>
+{
+    client.BaseAddress = new Uri("https://api.alternative.me/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 builder.Services.AddScoped<LearningService>();
 builder.Services.AddScoped<ProgressService>();
 builder.Services.AddScoped<WatchlistService>();

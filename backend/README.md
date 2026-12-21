@@ -84,7 +84,7 @@ your IDE and terminal to refresh PATH before using the `docker` command directly
 Unit tests and market endpoint tests can run without Docker:
 
 ```powershell
-dotnet test backend.Test/backend.Test.csproj --filter "FullyQualifiedName~backend.Test.Unit|FullyQualifiedName~MarketEndpointTests"
+dotnet test backend.Test/backend.Test.csproj --filter "FullyQualifiedName~backend.Test.Unit|FullyQualifiedName~Features.Markets"
 ```
 
 `backend.Test/TestDoubles/ApiWebApplicationFactory.cs` provides the shared test
@@ -360,6 +360,43 @@ unexpected-failure handler stays nested because only that test class uses it.
 Manual requests are grouped in `docs/api` at the repository root:
 [Market.http](../docs/api/Market.http) and the optional
 [Postman collection](../docs/api/CryptoGuide.postman_collection.json).
+
+### Market sentiment (CG-022)
+
+Public `GET http://localhost:5123/api/market/sentiment` takes no body or parameters.
+The [Alternative.me Fear & Greed API](https://alternative.me/crypto/fear-and-greed-index/#api)
+returns the latest reading by default at `GET https://api.alternative.me/fng/`. No key is required.
+The timestamp is the provider's Unix time converted to UTC. The dashboard (CG-023)
+must display **Source: Alternative.me** next to the reading and explain missing data.
+
+`AlternativeMeClient` checks the response structure and throws the same provider
+exceptions as `CoinMarketCapClient`. `SentimentMapper` validates the score, label and
+timestamp, preserving a score of zero. `SentimentService` handles unusable readings and exceptions,
+manages the rate-limit cooldown and caches valid readings in memory for one hour
+per process. Caller cancellation propagates. A timeout (five seconds),
+network or HTTP failure, provider error or unusable reading returns HTTP 200 with
+`{"data":{"isAvailable":false,"score":null,"classification":null,"timestamp":null}}`.
+The next request can try again. HTTP 429 pauses outbound requests for the supplied
+`Retry-After` interval or one minute if absent. There are no automatic retries.
+
+#### Manual checks
+
+1. Start the API with `make up`. Import [Sentiment.postman_collection.json](../docs/api/Sentiment.postman_collection.json)
+   and run the collection in order with `expectedAvailable` set to `true`.
+   Both requests should return HTTP 200 with the same integer score (0–100), classification
+   and UTC timestamp. On a fresh API process check the server logs for one outbound GET.
+2. Stop the API. In a **new PowerShell window** at the repository root, simulate
+   an unreachable provider for this process by pointing HTTPS at an unused local port.
+
+   ```powershell
+   $env:HTTPS_PROXY = "http://127.0.0.1:1"
+   $env:NO_PROXY = "localhost,127.0.0.1"
+   dotnet run --project backend/backend.csproj --launch-profile http -- --Database:ApplyMigrationsOnStartup=false
+   ```
+
+3. Set the collection variable `expectedAvailable` to `false` and rerun. Check the
+   unavailable response above. Stop the API and close that shell to discard the proxy settings.
+   Restart normally, reset the variable to `true` and rerun to check recovery.
 
 ### Market integration (CG-005)
 

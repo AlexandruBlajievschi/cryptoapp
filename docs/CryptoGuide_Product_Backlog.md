@@ -455,6 +455,16 @@ All 122 frontend tests and 52 browser checks passed. A separate browser check ve
 - AC: Backend returns score, classification and timestamp from `GET https://api.alternative.me/fng/`.
 - AC: Unavailable provider leads to controlled missing-data response, not a failed dashboard.
 
+**Done, 21 December 2026.** The developer confirmed [manual acceptance](../backend/README.md#manual-checks).
+Public `GET /api/market/sentiment` returns the score, classification and UTC timestamp.
+Provider failures return HTTP 200 with `isAvailable: false` and null reading fields.
+Valid readings are cached for one hour. HTTP 429 pauses outbound requests.
+
+All 203 backend tests passed. The [Postman collection](api/Sentiment.postman_collection.json)
+passed ten assertions across a live reading and a simulated outage. A missing integer
+could default to a valid zero score. Nullable fields and mapper tests distinguish
+the two, and an endpoint test verifies that a missing score does not prevent recovery.
+
 **CG-023 — Render sentiment education card (S, S)**
 - AC: Dashboard shows 0–100 score, label and simple explanation of fear/greed.
 - AC: The words “Source: Alternative.me” appear immediately next to the displayed value; missing data is explained.
@@ -523,6 +533,13 @@ All 122 frontend tests and 52 browser checks passed. A separate browser check ve
 ### Milestone H — Resilience and quotas (Sprint 7)
 
 **CG-037 — Add operational market response caching (S, M)**
+
+**Next after CG-022, before CG-023.** Review the five-minute default below against
+the proposed 30-second lifetime and document what Refresh price does on a cache hit.
+
+- AC: Cover listings, coin details and watchlist quotes. Keep cache keys distinct by query and coin ID.
+- AC: On HTTP 429, respect `Retry-After` across requests. Test the cooldown and recovery with a fake provider. Automatic retries remain in CG-038.
+- AC: Reject missing, zero and negative CoinMarketCap IDs before mapping or caching a coin. Include regression tests for omitted IDs that deserialize to zero.
 - AC: Same market query within configured 5-minute TTL does not repeatedly call CMC.
 - AC: Cached response records last fetch time and expiration; a clearly labelled stale response can be used when provider fails.
 - AC: Cache invalidation and appropriate upper bounds are tested; cache use follows provider terms.

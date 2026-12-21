@@ -1,5 +1,11 @@
 @backend_HostAddress = http://localhost:5123
 
+### Market sentiment (Source: Alternative.me)
+GET {{backend_HostAddress}}/api/market/sentiment
+Accept: application/json
+
+###
+
 GET {{backend_HostAddress}}/api/market/coins?page=1&limit=50
 Accept: application/json
 

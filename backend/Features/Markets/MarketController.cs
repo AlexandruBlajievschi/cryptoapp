@@ -8,15 +8,24 @@ namespace backend.Features.Markets;
 public class MarketController : BaseApiController
 {
     private readonly MarketService _marketService;
+    private readonly SentimentService _sentimentService;
     private readonly GetMarketCoinsRequestValidator _validationRules;
     private readonly GetMarketCoinRequestValidator _coinValidationRules;
 
     public MarketController(MarketService marketService, GetMarketCoinsRequestValidator validationRules,
-        GetMarketCoinRequestValidator coinValidationRules)
+        GetMarketCoinRequestValidator coinValidationRules, SentimentService sentimentService)
     {
         _marketService = marketService;
+        _sentimentService = sentimentService;
         _validationRules = validationRules;
         _coinValidationRules = coinValidationRules;
+    }
+
+    [HttpGet("sentiment")]
+    public async Task<IActionResult> GetSentiment(CancellationToken cancellationToken)
+    {
+        var sentiment = await _sentimentService.GetCurrentAsync(cancellationToken);
+        return Ok(new { data = sentiment });
     }
 
     [HttpGet("coins")]
