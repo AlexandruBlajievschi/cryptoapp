@@ -1,0 +1,66 @@
+using backend.Features.Markets;
+using backend.Features.Portfolio.Contracts;
+using backend.Features.Portfolio.CreateTransaction;
+using backend.Features.Portfolio.Entities;
+using backend.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace backend.Features.Portfolio;
+
+public enum TradeFailure { UnknownCoin, UnavailablePrice, InsufficientHoldings }
+
+public class PortfolioService(AppDbContext db, MarketService market, TimeProvider clock)
+{
+    public async Task<(TransactionDto? Trade, TradeFailure? Failure)> CreateAsync(
+        string userId, CreateTransactionRequest request, CancellationToken ct)
+    {
+        var side = Enum.Parse<TransactionSide>(request.Side!);
+        var quote = await market.GetCoinByIdAsync(ct, request.CmcCoinId);
+        if (quote is null) return (null, TradeFailure.UnknownCoin);
+
+        // Use the exact price that will be stored in numeric(28,16).
+        var price = decimal.Round(quote.Value.PriceUsd, 16, MidpointRounding.AwayFromZero);
+        if (price is <= 0 or >= 1_000_000_000_000m)
+            return (null, TradeFailure.UnavailablePrice);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (side == TransactionSide.BUY)
+        {
+            // Simultaneous first buys share the unique owner record.
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "VirtualPortfolios" ("UserId", "QuoteCurrency")
+                VALUES ({userId}, 'USD') ON CONFLICT ("UserId") DO NOTHING
+                """, ct);
+        }
+
+        // All writers take this lock. The following balance query sees committed
+        // trades from any writer we waited for under PostgreSQL READ COMMITTED.
+        var portfolio = await db.VirtualPortfolios.FromSql($"""
+            SELECT * FROM "VirtualPortfolios" WHERE "UserId" = {userId} FOR UPDATE
+            """).AsNoTracking().SingleOrDefaultAsync(ct);
+        if (portfolio is null) return (null, TradeFailure.InsufficientHoldings);
+
+        if (side == TransactionSide.SELL)
+        {
+            var available = await db.VirtualTransactions
+                .Where(t => t.PortfolioId == portfolio.Id && t.CmcCoinId == request.CmcCoinId)
+                .SumAsync(t => t.Side == TransactionSide.BUY ? t.Quantity : -t.Quantity, ct);
+            if (request.Quantity > available) return (null, TradeFailure.InsufficientHoldings);
+        }
+
+        var trade = new VirtualTransaction
+        {
+            PortfolioId = portfolio.Id,
+            CmcCoinId = request.CmcCoinId,
+            Side = side,
+            Quantity = request.Quantity,
+            UnitPriceUsd = price,
+            OccurredAtUtc = clock.GetUtcNow().UtcDateTime
+        };
+        db.VirtualTransactions.Add(trade);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (new TransactionDto(trade.Id, trade.CmcCoinId, trade.Side.ToString(),
+            trade.Quantity, trade.UnitPriceUsd, trade.OccurredAtUtc), null);
+    }
+}

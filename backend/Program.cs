@@ -7,6 +7,8 @@ using backend.Features.Learning;
 using backend.Features.Markets;
 using backend.Features.Markets.GetCoins;
 using backend.Features.Markets.GetCoinById;
+using backend.Features.Portfolio;
+using backend.Features.Portfolio.CreateTransaction;
 using backend.Features.Watchlists;
 using backend.Features.Watchlists.AddCoin;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
@@ -74,6 +76,8 @@ builder.Services.AddHttpClient<AlternativeMeClient>(client =>
 });
 builder.Services.AddScoped<LearningService>();
 builder.Services.AddScoped<ProgressService>();
+builder.Services.AddScoped<PortfolioService>();
+builder.Services.AddScoped<CreateTransactionRequestValidator>();
 builder.Services.AddScoped<WatchlistService>();
 builder.Services.AddScoped<AddCoinRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();

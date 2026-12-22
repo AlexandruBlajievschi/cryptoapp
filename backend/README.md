@@ -215,6 +215,54 @@ and the lesson PUT have no body. Refresh the antiforgery token after each login.
 - PostgreSQL keeps the first UTC timestamp per account and item. Identity supplies
   the owner. Deleting the account or content cascades to its completion rows.
 
+### Virtual trades (CG-025)
+
+Run `docker compose up -d postgres` and
+`dotnet run --project backend/backend.csproj --launch-profile http` from the repository root.
+Import [Portfolio.postman_collection.json](../docs/api/Portfolio.postman_collection.json)
+into Postman. Use a fresh cookie jar for localhost, keep cookies enabled and run
+the collection in order once. The collection variable `baseUrl` defaults to
+`http://localhost:5123`. No separate environment is needed. Each run creates two
+local test accounts and leaves their virtual history in the database. Quote
+cache misses use the configured CoinMarketCap provider and require internet access.
+
+The collection registers and signs in both accounts in sequence. It refreshes
+the antiforgery token after each login. Expect 28 requests and 46 passing assertions,
+including intentional HTTP errors. The owner buys 0.5 and 0.3 BTC, sells 0.2,
+fails to sell 0.7, sells the remaining 0.6, then buys 0.1. The second account
+cannot sell that 0.1 BTC. If quotes fail, check provider availability before
+repeating the run. Each accepted POST records a new simulated trade.
+
+For individual checks, sign in with cookies, then send
+`GET /api/auth/antiforgery` with no body. Send `data.requestToken` in the
+`RequestVerificationToken` header with `POST /api/portfolio/transactions`
+and `Content-Type: application/json`.
+
+```json
+{ "cmcCoinId": 1, "side": "BUY", "quantity": 0.5 }
+```
+
+Expect 201 with `data` containing the transaction ID, coin ID, side, quantity,
+server reference price in USD, total in USD and UTC trade time. To sell half,
+send the same POST with this body and expect 201.
+
+```json
+{ "cmcCoinId": 1, "side": "SELL", "quantity": 0.25 }
+```
+
+Only BUY and SELL are valid. Quantities must be positive with at most 12 integer
+and 16 fractional digits. Malformed JSON, extra properties, invalid inputs or
+a missing antiforgery token return 400. Guests receive 401. Unknown coins
+return 404 and insufficient holdings return 409. An unusable quote or provider
+failure returns 503, including Retry-After when supplied for rate limiting.
+Timeouts return 504. Failed trades do not create a portfolio or transaction.
+
+The first successful BUY creates the owner's USD portfolio. The service gets
+the quote before locking the portfolio row. A separate balance query after
+acquiring the lock includes trades committed by earlier writers. To verify
+concurrent first buys and conflicting sells with PostgreSQL and fake quotes,
+run `dotnet test backend.Test --filter FullyQualifiedName~TradeEndpointTests`.
+
 ### Watchlist API (CG-020)
 
 Use [Watchlists.http](../docs/api/Watchlists.http) with a cookie jar and named

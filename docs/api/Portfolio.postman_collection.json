@@ -1,0 +1,1045 @@
+{
+  "info": {
+    "name": "CryptoGuide | CG-025 virtual trades",
+    "description": "Run once in order with cookies enabled and an empty localhost cookie jar. Start the Development API with CoinMarketCap configured. Creates two disposable local accounts and virtual trades. Re-running creates fresh accounts. The quote calls use your configured market provider and cache. No real orders.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5123"
+    }
+  ],
+  "item": [
+    {
+      "name": "Guest cannot buy (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Guest token for owner (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = pm.variables.replaceIn(\"{{$guid}}\");",
+              "pm.collectionVariables.set(\"tradeEmail\", \"cg025-\" + id + \"@example.test\");",
+              "pm.collectionVariables.set(\"tradePassword\", \"Cg!8\" + id);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Token received\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"tradeCsrf\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register owner (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{tradeEmail}}\",\n  \"password\": \"{{tradePassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log in owner (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{tradeEmail}}\",\n  \"password\": \"{{tradePassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refresh token for owner (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Token received\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"tradeCsrf\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing antiforgery token (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Zero quantity (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative quantity (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": -1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid side (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"HOLD\",\n  \"quantity\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Invalid coin ID (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 0,\n  \"side\": \"BUY\",\n  \"quantity\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject client price (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 1,\n  \"unitPriceUsd\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject portfolio override (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 1,\n  \"portfolioId\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sell without holdings (409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": 0.1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Insufficient holdings\", () => pm.expect(pm.response.json().title).to.equal(\"Insufficient holdings.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Buy BTC (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 0.5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const t = pm.response.json().data;",
+              "pm.test(\"Confirmed BUY quantity and coin\", () => {",
+              "    pm.expect(t.side).to.equal(\"BUY\");",
+              "    pm.expect(t.quantity).to.equal(0.5);",
+              "    pm.expect(t.cmcCoinId).to.equal(1);",
+              "    pm.expect(t.id).to.be.above(0);",
+              "});",
+              "pm.test(\"Reference price, total and UTC time\", () => {",
+              "    pm.expect(t.unitPriceUsd).to.be.above(0);",
+              "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
+              "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Add BTC (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 0.3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const t = pm.response.json().data;",
+              "pm.test(\"Confirmed BUY quantity and coin\", () => {",
+              "    pm.expect(t.side).to.equal(\"BUY\");",
+              "    pm.expect(t.quantity).to.equal(0.3);",
+              "    pm.expect(t.cmcCoinId).to.equal(1);",
+              "    pm.expect(t.id).to.be.above(0);",
+              "});",
+              "pm.test(\"Reference price, total and UTC time\", () => {",
+              "    pm.expect(t.unitPriceUsd).to.be.above(0);",
+              "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
+              "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Partial sale (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": 0.2\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const t = pm.response.json().data;",
+              "pm.test(\"Confirmed SELL quantity and coin\", () => {",
+              "    pm.expect(t.side).to.equal(\"SELL\");",
+              "    pm.expect(t.quantity).to.equal(0.2);",
+              "    pm.expect(t.cmcCoinId).to.equal(1);",
+              "    pm.expect(t.id).to.be.above(0);",
+              "});",
+              "pm.test(\"Reference price, total and UTC time\", () => {",
+              "    pm.expect(t.unitPriceUsd).to.be.above(0);",
+              "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
+              "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Oversell rejected (409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": 0.7\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Insufficient holdings\", () => pm.expect(pm.response.json().title).to.equal(\"Insufficient holdings.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sell remaining balance (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": 0.6\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const t = pm.response.json().data;",
+              "pm.test(\"Confirmed SELL quantity and coin\", () => {",
+              "    pm.expect(t.side).to.equal(\"SELL\");",
+              "    pm.expect(t.quantity).to.equal(0.6);",
+              "    pm.expect(t.cmcCoinId).to.equal(1);",
+              "    pm.expect(t.id).to.be.above(0);",
+              "});",
+              "pm.test(\"Reference price, total and UTC time\", () => {",
+              "    pm.expect(t.unitPriceUsd).to.be.above(0);",
+              "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
+              "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Position closed (409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": 0.01\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Insufficient holdings\", () => pm.expect(pm.response.json().title).to.equal(\"Insufficient holdings.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reopen for ownership check (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 0.1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const t = pm.response.json().data;",
+              "pm.test(\"Confirmed BUY quantity and coin\", () => {",
+              "    pm.expect(t.side).to.equal(\"BUY\");",
+              "    pm.expect(t.quantity).to.equal(0.1);",
+              "    pm.expect(t.cmcCoinId).to.equal(1);",
+              "    pm.expect(t.id).to.be.above(0);",
+              "});",
+              "pm.test(\"Reference price, total and UTC time\", () => {",
+              "    pm.expect(t.unitPriceUsd).to.be.above(0);",
+              "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
+              "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log out (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "[\"tradePassword\",\"tradeEmail\",\"tradeCsrf\"].forEach(k => pm.collectionVariables.unset(k));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Guest token for second user (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = pm.variables.replaceIn(\"{{$guid}}\");",
+              "pm.collectionVariables.set(\"tradeEmail\", \"cg025-\" + id + \"@example.test\");",
+              "pm.collectionVariables.set(\"tradePassword\", \"Cg!8\" + id);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Token received\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"tradeCsrf\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register second user (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{tradeEmail}}\",\n  \"password\": \"{{tradePassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log in second user (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{tradeEmail}}\",\n  \"password\": \"{{tradePassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refresh token for second user (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/auth/antiforgery"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const token = pm.response.json().data.requestToken;",
+              "pm.test(\"Token received\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"tradeCsrf\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cannot sell first user's BTC (409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"SELL\",\n  \"quantity\": 0.1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Insufficient holdings\", () => pm.expect(pm.response.json().title).to.equal(\"Insufficient holdings.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unknown coin (404)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/portfolio/transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cmcCoinId\": 2147483647,\n  \"side\": \"BUY\",\n  \"quantity\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log out (204)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "RequestVerificationToken",
+            "value": "{{tradeCsrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "[\"tradePassword\",\"tradeEmail\",\"tradeCsrf\"].forEach(k => pm.collectionVariables.unset(k));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -486,6 +486,13 @@ gauge, classification, source link and UTC timestamp. All 130 frontend tests and
 - AC: Zero/negative amounts, unknown coins and cross-user modifications are rejected.
 - AC: Add tests for buy, partial sell, full sell, oversell and user ownership; concurrent conflicting sells cannot make holdings negative.
 
+**Done, 22 December 2026.** Signed-in users can submit virtual trades through
+`POST /api/portfolio/transactions`. PostgreSQL serializes trades per portfolio.
+All 234 backend tests passed, including concurrent buys, conflicting sells and
+account isolation. The [Postman collection](api/Portfolio.postman_collection.json)
+passed 46 assertions across 28 requests with simulated quotes and isolated PostgreSQL.
+The developer confirmed [manual acceptance](../backend/README.md#virtual-trades-cg-025).
+
 **CG-026 — Calculate basic current portfolio view (M, M)**
 - AC: For each open holding, return coin, quantity, current CMC price in USD, weighted-average buy price in USD, current value (quantity × current price), unrealised P/L percentage and quote timestamp.
 - AC: Process each coin's trades in UTC order, breaking ties by transaction ID. On BUY, average = (previous quantity × previous average + purchased quantity × purchase price) / new quantity. Partial SELL preserves the average. A full sale closes the position and a later purchase starts a new average.
