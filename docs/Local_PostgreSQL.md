@@ -11,6 +11,44 @@ CG-016 adds the `AddAccountIdentity` migration. It creates seven Identity tables
 in the existing database and unique indexes for normalized email and username.
 No accounts are seeded. Rolling back that migration deletes the account tables.
 
+## Virtual portfolio (CG-024)
+
+The `AddVirtualPortfolios` migration allows one USD portfolio per account.
+Transactions reference the portfolio and a positive CMC coin ID. Each records
+BUY or SELL, positive quantity and unit price in USD (both `numeric(28,16)`),
+and a UTC instant. Deleting the owner cascades to the portfolio and its history.
+Rolling back this migration removes both portfolio tables and their data.
+
+Run `dotnet test backend.Test --filter FullyQualifiedName~VirtualPortfolioTests`
+with Docker running for isolated PostgreSQL checks. For manual review on a
+migrated local database, open psql as described below and inspect both tables.
+
+```sql
+\d "VirtualPortfolios"
+\d "VirtualTransactions"
+```
+
+Check the unique owner index, both foreign keys, numeric precision, timestamp
+type and side/positive-value constraints. In a disposable database with a test
+account, run this transaction to check the stored history and an invalid side.
+The final insert should fail the side constraint. Run ROLLBACK even on error.
+
+```sql
+BEGIN;
+INSERT INTO "VirtualPortfolios" ("UserId", "QuoteCurrency")
+SELECT "Id", 'USD' FROM "AspNetUsers" LIMIT 1
+RETURNING "Id" AS portfolio_id \gset
+INSERT INTO "VirtualTransactions"
+    ("PortfolioId", "CmcCoinId", "Side", "Quantity", "UnitPriceUsd", "OccurredAtUtc")
+VALUES (:portfolio_id, 1, 'BUY', 0.125, 80000.25, now()),
+       (:portfolio_id, 1, 'SELL', 0.025, 81000.50, now());
+SELECT * FROM "VirtualTransactions" WHERE "PortfolioId" = :portfolio_id ORDER BY "Id";
+INSERT INTO "VirtualTransactions"
+    ("PortfolioId", "CmcCoinId", "Side", "Quantity", "UnitPriceUsd", "OccurredAtUtc")
+VALUES (:portfolio_id, 1, 'HOLD', 1, 80000, now());
+ROLLBACK;
+```
+
 ## Requirements
 
 Install Docker Desktop with Docker Compose and start its Linux container engine.

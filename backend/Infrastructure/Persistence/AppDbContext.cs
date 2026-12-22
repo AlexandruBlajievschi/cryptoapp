@@ -1,5 +1,6 @@
 using backend.Features.Auth.Entities;
 using backend.Features.Learning.Entities;
+using backend.Features.Portfolio.Entities;
 using backend.Features.Watchlists.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     {
     }
 
+    public DbSet<VirtualPortfolio> VirtualPortfolios => Set<VirtualPortfolio>();
+    public DbSet<VirtualTransaction> VirtualTransactions => Set<VirtualTransaction>();
     public DbSet<Watchlist> Watchlists => Set<Watchlist>();
     public DbSet<WatchlistItem> WatchlistItems => Set<WatchlistItem>();
     public DbSet<UserLessonProgress> LessonProgress => Set<UserLessonProgress>();
@@ -29,6 +32,34 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<AppUser>()
             .HasIndex(user => user.NormalizedEmail)
             .IsUnique();
+
+        modelBuilder.Entity<VirtualPortfolio>(entity =>
+        {
+            entity.HasOne<AppUser>().WithOne()
+                .HasForeignKey<VirtualPortfolio>(portfolio => portfolio.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(portfolio => portfolio.QuoteCurrency).HasMaxLength(3);
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_VirtualPortfolios_USD", "\"QuoteCurrency\" = 'USD'"));
+            entity.HasMany(portfolio => portfolio.Transactions).WithOne()
+                .HasForeignKey(trade => trade.PortfolioId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<VirtualTransaction>(entity =>
+        {
+            entity.Property(trade => trade.Side).HasConversion<string>().HasMaxLength(4);
+            entity.Property(trade => trade.Quantity).HasPrecision(28, 16);
+            entity.Property(trade => trade.UnitPriceUsd).HasPrecision(28, 16);
+            entity.Property(trade => trade.OccurredAtUtc).HasColumnType("timestamp with time zone");
+            entity.HasIndex(trade => new { trade.PortfolioId, trade.OccurredAtUtc, trade.Id });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_VirtualTransactions_Side", "\"Side\" IN ('BUY', 'SELL')");
+                table.HasCheckConstraint("CK_VirtualTransactions_Coin", "\"CmcCoinId\" > 0");
+                table.HasCheckConstraint("CK_VirtualTransactions_Quantity", "\"Quantity\" > 0");
+                table.HasCheckConstraint("CK_VirtualTransactions_Price", "\"UnitPriceUsd\" > 0");
+            });
+        });
 
         modelBuilder.Entity<Watchlist>(entity =>
         {

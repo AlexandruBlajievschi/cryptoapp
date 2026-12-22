@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220131148_AddDefaultWatchlists";
+    public override string LastMigrationId => "20261222143450_AddVirtualPortfolios";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -403,6 +403,80 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("QuizProgress");
             });
 
+        modelBuilder.Entity("backend.Features.Portfolio.Entities.VirtualPortfolio", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("QuoteCurrency")
+                    .IsRequired()
+                    .HasMaxLength(3)
+                    .HasColumnType("character varying(3)");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId")
+                    .IsUnique();
+
+                b.ToTable("VirtualPortfolios", t =>
+                    {
+                        t.HasCheckConstraint("CK_VirtualPortfolios_USD", "\"QuoteCurrency\" = 'USD'");
+                    });
+            });
+
+        modelBuilder.Entity("backend.Features.Portfolio.Entities.VirtualTransaction", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("CmcCoinId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("OccurredAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("PortfolioId")
+                    .HasColumnType("integer");
+
+                b.Property<decimal>("Quantity")
+                    .HasPrecision(28, 16)
+                    .HasColumnType("numeric(28,16)");
+
+                b.Property<string>("Side")
+                    .IsRequired()
+                    .HasMaxLength(4)
+                    .HasColumnType("character varying(4)");
+
+                b.Property<decimal>("UnitPriceUsd")
+                    .HasPrecision(28, 16)
+                    .HasColumnType("numeric(28,16)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PortfolioId", "OccurredAtUtc", "Id");
+
+                b.ToTable("VirtualTransactions", t =>
+                    {
+                        t.HasCheckConstraint("CK_VirtualTransactions_Coin", "\"CmcCoinId\" > 0");
+
+                        t.HasCheckConstraint("CK_VirtualTransactions_Price", "\"UnitPriceUsd\" > 0");
+
+                        t.HasCheckConstraint("CK_VirtualTransactions_Quantity", "\"Quantity\" > 0");
+
+                        t.HasCheckConstraint("CK_VirtualTransactions_Side", "\"Side\" IN ('BUY', 'SELL')");
+                    });
+            });
+
         modelBuilder.Entity("backend.Features.Watchlists.Entities.Watchlist", b =>
             {
                 var id = b.Property<int>("Id")
@@ -553,6 +627,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("backend.Features.Portfolio.Entities.VirtualPortfolio", b =>
+            {
+                b.HasOne("backend.Features.Auth.Entities.AppUser", null)
+                    .WithOne()
+                    .HasForeignKey("backend.Features.Portfolio.Entities.VirtualPortfolio", "UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Portfolio.Entities.VirtualTransaction", b =>
+            {
+                b.HasOne("backend.Features.Portfolio.Entities.VirtualPortfolio", null)
+                    .WithMany("Transactions")
+                    .HasForeignKey("PortfolioId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("backend.Features.Watchlists.Entities.Watchlist", b =>
             {
                 b.HasOne("backend.Features.Auth.Entities.AppUser", null)
@@ -584,6 +676,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("backend.Features.Learning.Entities.QuizQuestion", b =>
             {
                 b.Navigation("Options");
+            });
+
+        modelBuilder.Entity("backend.Features.Portfolio.Entities.VirtualPortfolio", b =>
+            {
+                b.Navigation("Transactions");
             });
 
         modelBuilder.Entity("backend.Features.Watchlists.Entities.Watchlist", b =>

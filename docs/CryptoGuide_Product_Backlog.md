@@ -58,7 +58,7 @@ Primary documentation:
 | FR-04 | Quizzes | At least one quiz; backend validates answers; signed-in users have persisted completion status. |
 | FR-05 | Accounts | User can register, sign in, sign out; authenticated endpoints are protected and no other user’s private data is returned. |
 | FR-06 | Free watchlist | A signed-in free user can save up to 10 unique CMC coin IDs in a default watchlist. |
-| FR-07 | Simulated portfolio | A signed-in user records virtual buy/sell operations and views positions valued at current market prices; balance cannot go negative. No actual order placed. |
+| FR-07 | Simulated portfolio | A signed-in user records virtual buy/sell operations and sees quantity, current price, average buy price, current value and unrealised P/L percentage per holding; balance cannot go negative. No actual order placed. |
 | FR-08 | Stripe subscription sandbox | A signed-in user completes test Checkout; verified webhooks control subscription state; cancel and failed-payment cases are handled. |
 | FR-09 | Premium permissions | Server restricts advanced tools. Premium includes multiple watchlists (max 5, up to 50 coins each) and additional reports/export. A frontend-only Premium badge is insufficient. |
 | FR-10 | Safe and understandable UI | Responsive layout, loading/error/empty states, accessible text and controls, clear simulated-data and education disclaimers. |
@@ -72,7 +72,7 @@ Primary documentation:
 | FR-12 | Market sentiment | Fear & Greed indicator includes current score, meaning, last-updated text and inline Alternative.me credit. |
 | FR-13 | Free-tier efficiency and resilience | Backend caches market requests; timeout/retry/backoff/circuit-breaker and stale-cache fallback are tested against failures. |
 | FR-14 | Subscription management | Customer can open Stripe billing portal and cancel in sandbox; access follows authoritative subscription status. |
-| FR-15 | Portfolio analytics | Premium can see allocation percentages, cost basis and unrealised gain/loss; CSV export includes only owner’s virtual transactions. |
+| FR-15 | Portfolio analytics | Premium can see allocation percentages, total cost basis and unrealised gain/loss in USD; CSV export includes only owner’s virtual transactions. |
 | NFR-03 | Observability | Structured logs, useful correlation IDs and safe error responses exist; API usage and failure scenarios are measurable. |
 
 ### COULD — later opportunities
@@ -188,7 +188,7 @@ GET    /api/portfolio/export.csv
 - `BillingSubscription` (`UserId`, `StripeCustomerId`, `StripeSubscriptionId`, `Status`, `CurrentPeriodEndUtc`)
 - `ProcessedStripeEvent` (`EventId` unique, `ProcessedAtUtc`) for webhook idempotency
 
-**Portfolio semantics:** BUY/SELL events are virtual, recorded at a clearly displayed current/reference price. No margin, leverage, shorting or fees. The portfolio starts with zero holdings; user may simulate a BUY without a cash-balance model. SELL is rejected when owned quantity is insufficient. Basic view shows quantities and current holdings value. Premium analysis calculates cost basis and P/L using a documented weighted-average method; no promise of financial accuracy for real reporting.
+**Portfolio semantics:** BUY/SELL events are virtual, recorded at a clearly displayed current/reference price. No margin, leverage, shorting or fees. The portfolio starts with zero holdings; user may simulate a BUY without a cash-balance model. SELL is rejected when owned quantity is insufficient. The basic view includes weighted-average buy price and unrealised P/L percentage per holding. Premium adds allocation, total cost basis and unrealised P/L in USD. These figures are educational.
 
 **Security invariants:** All user-owned rows filtered by server-derived authenticated user ID; never trust a submitted user ID, role, `isPremium` flag, or client-provided Stripe status. Webhook signature validation over raw body. Checkout success redirect is never proof of payment. Validate all limits server-side. Store keys only in local user-secrets/environment variables, never commit them.
 
@@ -469,10 +469,9 @@ the two, and an endpoint test verifies that a missing score does not prevent rec
 - AC: Dashboard shows 0–100 score, label and simple explanation of fear/greed.
 - AC: The words “Source: Alternative.me” appear immediately next to the displayed value; missing data is explained.
 
-**Review.** The dashboard card loads separately from prices and includes a labelled
+**Done.** The dashboard card loads separately from prices and includes a labelled
 gauge, classification, source link and UTC timestamp. All 130 frontend tests and
-56 browser checks passed with simulated responses. [Manual acceptance](../frontend/README.md#dashboard-sentiment-cg-023)
-is pending.
+56 browser checks passed with simulated responses. The developer confirmed [manual acceptance](../frontend/README.md#dashboard-sentiment-cg-023).
 
 ### Milestone F — Virtual portfolio (Sprint 5)
 
@@ -480,17 +479,22 @@ is pending.
 - AC: Migration defines user-owned portfolio and transaction rows using precise decimal quantities/prices and UTC timestamp.
 - AC: Data model records BUY and SELL with references to stable CMC coin IDs.
 
+**Done, 22 December 2026.** The AddVirtualPortfolios migration supports one USD portfolio per user and a history of trades. All 229 backend tests passed, including PostgreSQL round trips, constraints and downgrade/reapply. EF reported no pending model changes. The developer confirmed [manual acceptance](Local_PostgreSQL.md#virtual-portfolio-cg-024).
+
 **CG-025 — Implement virtual buy/sell business rules (M, L)**
 - AC: Valid virtual BUY adds quantity; valid SELL reduces quantity; selling more than owned is rejected.
 - AC: Zero/negative amounts, unknown coins and cross-user modifications are rejected.
 - AC: Add tests for buy, partial sell, full sell, oversell and user ownership; concurrent conflicting sells cannot make holdings negative.
 
 **CG-026 — Calculate basic current portfolio view (M, M)**
-- AC: API returns holdings and current valuations using current CMC market quotes, with as-of timestamp.
-- AC: API reports missing market quotes as unavailable rather than silently treating them as zero.
+- AC: For each open holding, return coin, quantity, current CMC price in USD, weighted-average buy price in USD, current value (quantity × current price), unrealised P/L percentage and quote timestamp.
+- AC: Process each coin's trades in UTC order, breaking ties by transaction ID. On BUY, average = (previous quantity × previous average + purchased quantity × purchase price) / new quantity. Partial SELL preserves the average. A full sale closes the position and a later purchase starts a new average.
+- AC: Unrealised P/L % = (current price − average buy price) / average buy price × 100. Round only for display. Test gains, losses, break-even, unequal purchase sizes, partial sales and reopening.
+- AC: Without a quote, keep quantity and average buy price available. Mark current price, current value and P/L unavailable.
 
 **CG-027 — Build portfolio dashboard UI (M, M)**
-- AC: User sees holdings, quantities, current valuation and transaction history.
+- AC: All signed-in users see a holdings table with coin, quantity, current price, average buy price, current value and unrealised P/L %. Show USD amounts and clearly distinguish gains (+), losses (−), break-even (0%) and unavailable quotes without relying on colour alone.
+- AC: Show transaction history separately, including closed positions.
 - AC: Persistent “Virtual portfolio — no real assets or orders” wording is visible.
 
 **CG-028 — Build simulated trade form (M, M)**
@@ -520,7 +524,7 @@ is pending.
 
 **CG-033 — Implement Premium features (M, L)**
 - AC: Premium user can have up to 5 watchlists, each up to 50 coins; Free user remains capped at one/10.
-- AC: Premium portfolio analytics show allocation percentages and unrealised P/L using documented cost-basis rules.
+- AC: Premium portfolio analytics show allocation percentages, total cost basis and unrealised P/L in USD using CG-026 averages. Average buy price and P/L percentage remain available to free users.
 - AC: Premium CSV export contains only authenticated user's simulated transactions; Free user receives 403.
 
 **CG-034 — Build Premium page and entitlement-driven UI (M, M)**
@@ -541,7 +545,7 @@ is pending.
 
 **Approved for merge, 21 December 2026.** The developer found that opening
 a coin from a cached dashboard could still hit a provider rate limit. Fresh
-listings now populate individual quotes with the same expiration. CG-023 is next.
+listings now populate individual quotes with the same expiration. CG-023 uses this market data alongside the independent sentiment request.
 
 All 225 backend tests, 121 frontend tests and 52 browser checks passed.
 The [Postman collection](api/MarketCache.postman_collection.json) verified
