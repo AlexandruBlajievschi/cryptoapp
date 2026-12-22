@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using backend.Controllers;
 using backend.Features.Markets.Exceptions;
+using backend.Features.Portfolio.GetTransactions;
 using backend.Features.Portfolio.CreateTransaction;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +20,21 @@ public class PortfolioController(PortfolioService service) : BaseApiController
         if (userId is null) return Unauthorized();
 
         return Ok(new { data = await service.GetAsync(userId, ct) });
+    }
+
+    [HttpGet("transactions")]
+    public async Task<IActionResult> History([FromQuery] GetTransactionsRequest request,
+        [FromServices] GetTransactionsRequestValidator validator, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+
+        var validation = await validator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return ValidationProblem(new ValidationProblemDetails(validation.ToDictionary()));
+
+        var data = await service.GetHistoryAsync(userId, request.Page, request.Limit, ct);
+        return Ok(new { data });
     }
 
     [HttpPost("transactions")]

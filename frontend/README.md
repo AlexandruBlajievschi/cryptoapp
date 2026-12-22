@@ -259,6 +259,31 @@ The backend reuses a valid reading for one hour. Reopening Dashboard checks the 
 4. Block `*/api/market/coins*` instead and reload. The card should still show the
    reading when available. Clear request blocking and repeat at 320px width.
 
+## Portfolio dashboard (CG-027)
+
+Start the current backend and frontend with `make up` and open
+[Portfolio](http://localhost:5173/portfolio). The simulation notice stays visible
+for guests and account holders.
+
+1. Sign in with an existing account. Check the empty state or compare the holdings
+   with `GET /api/portfolio` in the browser's Network tab. Verify the total,
+   prices, quantities and signed unrealised percentages.
+2. To add a trade before the trade form ships, follow the
+   [individual Postman steps](../backend/README.md#virtual-trades-cg-025)
+   using the same account. The full collection creates separate accounts.
+   Select **Refresh** in the browser. Confirm that the newest trade appears first.
+3. Sell the remaining balance. The position leaves Holdings and its trades stay
+   in Transaction history. With more than ten trades, use **Next** and **Previous**.
+   Paging should request only history. Check the same flow at 320px width.
+4. Sign out and confirm that private rows disappear. Sign in as a different user
+   and check that only their data appears.
+5. For a retry check, block `*/api/portfolio/transactions?*` in browser developer
+   tools and reload. Holdings should still work. Unblock and select **Try again**.
+   If a provider quote is unavailable, the total and dependent figures show
+   **Unavailable**. Check that the name and symbol remain visible for both BUY
+   and SELL after closing a position. Only older trades without saved metadata
+   or matching holdings fall back to a CMC ID. History needs no price request.
+
 ## Watchlist (CG-021)
 
 Run `make up` from the repository root with the usual market API configuration. Use test accounts. Live saves validate the coin with CoinMarketCap and can use API quota.

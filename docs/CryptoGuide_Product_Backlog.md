@@ -511,6 +511,14 @@ The developer confirmed [manual acceptance](../backend/README.md#portfolio-holdi
 - AC: Show transaction history separately, including closed positions.
 - AC: Persistent “Virtual portfolio — no real assets or orders” wording is visible.
 
+**Done, 22 December 2026.** The responsive portfolio page shows open holdings
+and reads private transaction history independently of live prices. Trade-time
+names and symbols remain visible after a full sale. All 245 backend
+tests, frontend unit and component tests, type checks, lint, production build and
+58 browser checks passed. The [Portfolio collection](api/Portfolio.postman_collection.json)
+passed 84 assertions across 42 requests with isolated PostgreSQL and simulated quotes.
+The developer confirmed [manual acceptance](../frontend/README.md#portfolio-dashboard-cg-027).
+
 **CG-028 — Build simulated trade form (M, M)**
 - AC: Signed-in user can submit buy/sell quantities, sees reference quote and confirmation, and updated holdings.
 - AC: Validation errors do not discard typed inputs unnecessarily; invalid double-submits are guarded.

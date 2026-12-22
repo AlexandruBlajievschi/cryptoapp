@@ -49,6 +49,13 @@ VALUES (:portfolio_id, 1, 'HOLD', 1, 80000, now());
 ROLLBACK;
 ```
 
+## Trade labels (CG-027)
+
+`StoreTradeCoinIdentity` adds nullable `CoinName` and `CoinSymbol` columns to
+`VirtualTransactions`. It fills in Bitcoin (1), Ethereum (1027) and Solana (5426)
+for existing trades. Other legacy IDs remain unlabelled. New trades store both
+fields from the server quote. Rolling back removes only these two columns.
+
 ## Requirements
 
 Install Docker Desktop with Docker Compose and start its Linux container engine.

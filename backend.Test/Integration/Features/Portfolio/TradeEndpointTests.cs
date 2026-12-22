@@ -70,6 +70,8 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         var dto = json.GetProperty("data").Deserialize<TransactionDto>(JsonSerializerOptions.Web)!;
         Assert.Equal(1, dto.CmcCoinId);
         Assert.Equal("BUY", dto.Side);
+        Assert.Equal("Test", dto.CoinName);
+        Assert.Equal("T", dto.CoinSymbol);
         Assert.Equal(2.5m, dto.UnitPriceUsd);
         Assert.Equal(0.3125m, json.GetProperty("data").GetProperty("totalUsd").GetDecimal());
         Assert.Equal(DateTimeKind.Utc, dto.OccurredAtUtc.Kind);
@@ -81,6 +83,13 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         Assert.Equal(HttpStatusCode.Conflict, (await Trade(_client, "SELL", 0.01m)).StatusCode);
         var trades = Assert.Single(await Portfolios()).Transactions;
         Assert.Equal(4, trades.Count);
+        var history = await History(_client);
+        Assert.Equal(4, history.Items.Count);
+        Assert.All(history.Items, item =>
+        {
+            Assert.Equal("Test", item.CoinName);
+            Assert.Equal("T", item.CoinSymbol);
+        });
         Assert.Equal(0.125m, trades.Single(t => t.Id == dto.Id).Quantity);
         Assert.Equal(2, trades.Count(t => t.Side == TransactionSide.SELL));
     }
@@ -212,6 +221,8 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         Assert.All(holdings.Skip(1), h =>
         {
             Assert.False(h.GetProperty("isQuoteAvailable").GetBoolean());
+            Assert.Equal("Saved name", h.GetProperty("name").GetString());
+            Assert.Equal("SAVED", h.GetProperty("symbol").GetString());
             Assert.Equal(2m, h.GetProperty("quantity").GetDecimal());
             Assert.Equal(2m, h.GetProperty("averageBuyPriceUsd").GetDecimal());
             foreach (var field in new[] { "currentPriceUsd", "currentValueUsd", "unrealizedPnlPercent", "quoteTimestampUtc" })
@@ -221,8 +232,63 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         static VirtualTransaction Recorded(int id, TransactionSide side) => new()
         {
             CmcCoinId = id, Side = side, Quantity = 2m, UnitPriceUsd = 2m,
+            CoinName = "Saved name", CoinSymbol = "SAVED",
             OccurredAtUtc = DateTime.UnixEpoch.AddMinutes((int)side)
         };
+    }
+
+    [Fact]
+    public async Task HistoryRequiresLoginAndValidPaging()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(Url)).StatusCode);
+        await Login(_client);
+        foreach (var query in new[] { "page=0", "limit=-1", "limit=51", "page=2147483647&limit=2" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"{Url}?{query}")).StatusCode);
+        var empty = await History(_client);
+        Assert.Empty(empty.Items);
+        Assert.False(empty.HasNext);
+        Assert.Equal(10, empty.Limit);
+        Assert.Empty(await Portfolios());
+    }
+
+    private static async Task<TransactionPageDto> History(HttpClient client, string query = "")
+    {
+        var response = await client.GetFromJsonAsync<JsonElement>(Url + query);
+        return response.GetProperty("data").Deserialize<TransactionPageDto>(JsonSerializerOptions.Web)!;
+    }
+
+    [Fact]
+    public async Task ClosedTradesStayPrivateAndPageNewestFirstWithoutQuotes()
+    {
+        await Login(_client);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var portfolio = new VirtualPortfolio { UserId = await db.Users.Select(u => u.Id).SingleAsync() };
+        db.VirtualPortfolios.Add(portfolio);
+        foreach (var side in new[] { TransactionSide.BUY, TransactionSide.BUY, TransactionSide.SELL })
+        {
+            portfolio.Transactions.Add(new VirtualTransaction
+            {
+                CmcCoinId = 4, Side = side, Quantity = side == TransactionSide.SELL ? 2 : 1,
+                UnitPriceUsd = 3.25m, OccurredAtUtc = DateTime.UnixEpoch
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var first = await History(_client, "?page=1&limit=2");
+        Assert.True(first.HasNext);
+        Assert.Equal(2, first.Items.Count);
+        Assert.Equal("SELL", first.Items[0].Side);
+        Assert.Equal(6.5m, first.Items[0].TotalUsd);
+        var second = await History(_client, "?page=2&limit=2");
+        Assert.Equal(2, second.Page);
+        Assert.False(second.HasNext);
+        Assert.Equal(portfolio.Transactions[0].Id, Assert.Single(second.Items).Id);
+        Assert.Empty((await History(_client, "?page=3&limit=2")).Items);
+        using var other = ApiWebApplicationFactory.CreateApiClient(_factory);
+        await Login(other);
+        Assert.Empty((await History(other)).Items);
+        Assert.Equal(0, _quotes.Calls);
     }
 
     private sealed class Quotes : HttpMessageHandler

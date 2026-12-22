@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "CryptoGuide | CG-025 and CG-026 virtual portfolio",
+    "name": "CryptoGuide | CG-025 to CG-027 virtual portfolio",
     "description": "Run once in order with cookies enabled and an empty localhost cookie jar. Start the Development API with CoinMarketCap configured. Creates two disposable local accounts and virtual trades. Re-running creates fresh accounts. The quote calls use your configured market provider and cache. No real orders. Portfolio reads check balances and weighted prices from the preceding trades. Cached prices may produce 0% P/L.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -17,6 +17,25 @@
         "method": "GET",
         "header": [],
         "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Guest cannot read history (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio/transactions"
       },
       "event": [
         {
@@ -215,6 +234,25 @@
               "    pm.expect(p.holdings).to.eql([]);",
               "    pm.expect(p.totalValueUsd).to.equal(0);",
               "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invalid history limit (400)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio/transactions?limit=51"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
             ]
           }
         }
@@ -939,6 +977,56 @@
       ]
     },
     {
+      "name": "Closed position history (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio/transactions?page=1&limit=2"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const page = pm.response.json().data;",
+              "pm.test(\"Only the expected trades in newest-first order\", () => {",
+              "    pm.expect(page.items.map(t => t.side)).to.eql([\"SELL\",\"SELL\"]);",
+              "    pm.expect(page.hasNext).to.equal(true);",
+              "    page.items.forEach(t => pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Older purchases (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio/transactions?page=2&limit=2"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const page = pm.response.json().data;",
+              "pm.test(\"Only the expected trades in newest-first order\", () => {",
+              "    pm.expect(page.items.map(t => t.side)).to.eql([\"BUY\",\"BUY\"]);",
+              "    pm.expect(page.hasNext).to.equal(false);",
+              "    page.items.forEach(t => pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Position closed (409)",
       "request": {
         "method": "POST",
@@ -1281,6 +1369,31 @@
               "pm.test(\"No holdings and zero value\", () => {",
               "    pm.expect(p.holdings).to.eql([]);",
               "    pm.expect(p.totalValueUsd).to.equal(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second account has no trades (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio/transactions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const page = pm.response.json().data;",
+              "pm.test(\"Only the expected trades in newest-first order\", () => {",
+              "    pm.expect(page.items.map(t => t.side)).to.eql([]);",
+              "    pm.expect(page.hasNext).to.equal(false);",
+              "    page.items.forEach(t => pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001));",
               "});"
             ]
           }

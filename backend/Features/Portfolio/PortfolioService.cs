@@ -13,6 +13,20 @@ public enum TradeFailure { UnknownCoin, UnavailablePrice, InsufficientHoldings }
 
 public class PortfolioService(AppDbContext db, MarketService market, TimeProvider clock)
 {
+    public async Task<TransactionPageDto> GetHistoryAsync(string userId, int page, int limit, CancellationToken ct)
+    {
+        // Fetch one extra row to determine whether there is another page without counting the entire ledger.
+        var rows = await db.VirtualPortfolios.AsNoTracking()
+            .Where(p => p.UserId == userId)
+            .SelectMany(p => p.Transactions)
+            .OrderByDescending(t => t.OccurredAtUtc).ThenByDescending(t => t.Id)
+            .Skip((page - 1) * limit).Take(limit + 1)
+            .Select(t => new TransactionDto(t.Id, t.CmcCoinId, t.Side.ToString(), t.Quantity,
+                t.UnitPriceUsd, t.OccurredAtUtc, t.CoinName, t.CoinSymbol))
+            .ToListAsync(ct);
+        return new TransactionPageDto(rows.Take(limit).ToArray(), page, limit, rows.Count > limit);
+    }
+
     public async Task<PortfolioDto> GetAsync(string userId, CancellationToken ct)
     {
         var trades = await db.VirtualPortfolios.AsNoTracking()
@@ -28,7 +42,8 @@ public class PortfolioService(AppDbContext db, MarketService market, TimeProvide
         {
             var position = positions[i];
             var quote = await GetQuoteAsync(position.CmcCoinId, token);
-            holdings[i] = new HoldingDto(position.CmcCoinId, quote?.Name, quote?.Symbol,
+            holdings[i] = new HoldingDto(position.CmcCoinId,
+                quote?.Name ?? position.CoinName, quote?.Symbol ?? position.CoinSymbol,
                 position.Quantity, position.AverageBuyPriceUsd, quote?.PriceUsd, quote?.LastUpdatedUtc);
         });
         return new PortfolioDto(holdings);
@@ -89,6 +104,8 @@ public class PortfolioService(AppDbContext db, MarketService market, TimeProvide
         {
             PortfolioId = portfolio.Id,
             CmcCoinId = request.CmcCoinId,
+            CoinName = quote.Value.Name,
+            CoinSymbol = quote.Value.Symbol,
             Side = side,
             Quantity = request.Quantity,
             UnitPriceUsd = price,
@@ -98,6 +115,6 @@ public class PortfolioService(AppDbContext db, MarketService market, TimeProvide
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (new TransactionDto(trade.Id, trade.CmcCoinId, trade.Side.ToString(),
-            trade.Quantity, trade.UnitPriceUsd, trade.OccurredAtUtc), null);
+            trade.Quantity, trade.UnitPriceUsd, trade.OccurredAtUtc, trade.CoinName, trade.CoinSymbol), null);
     }
 }

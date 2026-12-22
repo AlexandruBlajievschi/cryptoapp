@@ -115,6 +115,37 @@ public class VirtualPortfolioTests(PostgreSqlFixture database) : IClassFixture<P
     }
 
     [Fact]
+    public async Task TradeIdentityMigrationLabelsKnownCoinsAndPreservesLegacyTrades()
+    {
+        await using var factory = await database.CreateFactoryAsync();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = new AppUser();
+        db.Users.Add(owner);
+        var portfolio = new VirtualPortfolio { UserId = owner.Id };
+        db.VirtualPortfolios.Add(portfolio);
+        foreach (var id in new[] { 1, 1027, 5426, 999 })
+        {
+            var trade = Trade(TransactionSide.BUY);
+            trade.CmcCoinId = id;
+            portfolio.Transactions.Add(trade);
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.GetService<IMigrator>().MigrateAsync("20261222143450_AddVirtualPortfolios");
+        await db.Database.MigrateAsync();
+        var rows = await db.VirtualTransactions.ToDictionaryAsync(t => t.CmcCoinId);
+        Assert.Equal(4, rows.Count);
+        Assert.Equal("Bitcoin", rows[1].CoinName);
+        Assert.Equal("ETH", rows[1027].CoinSymbol);
+        Assert.Equal("Solana", rows[5426].CoinName);
+        Assert.Equal("SOL", rows[5426].CoinSymbol);
+        Assert.Null(rows[999].CoinName);
+        Assert.Null(rows[999].CoinSymbol);
+        Assert.All(rows.Values, row => Assert.Equal(portfolio.Id, row.PortfolioId));
+    }
+
+    [Fact]
     public async Task DowngradeAndReapplyPreservesAccounts()
     {
         await using var factory = await database.CreateFactoryAsync();

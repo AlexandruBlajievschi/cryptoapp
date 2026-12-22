@@ -227,7 +227,7 @@ local test accounts and leaves their virtual history in the database. Quote
 cache misses use the configured CoinMarketCap provider and require internet access.
 
 The collection registers and signs in both accounts in sequence. It refreshes
-the antiforgery token after each login. Expect 37 requests and 76 passing assertions,
+the antiforgery token after each login. Expect 42 requests and 84 passing assertions,
 including intentional HTTP errors. The owner buys 0.5 and 0.3 BTC, sells 0.2,
 fails to sell 0.7, sells the remaining 0.6, then buys 0.1. The second account
 cannot sell that 0.1 BTC. If quotes fail, check provider availability before
@@ -285,12 +285,26 @@ price divided by average price, multiplied by 100. A cached quote can give
 update time. To observe a change, pause before logout and resend the GET
 after a new quote becomes available.
 
-Missing quotes leave coin ID, quantity and average price intact. Name, symbol,
-current price, quote time, value and P/L are null for the affected holding.
+Missing quotes leave coin ID, quantity and average price intact. The holding
+uses its saved name and symbol when available. Current price, quote time,
+value and P/L are null for the affected holding.
 The API returns 200 with `isValuationComplete: false` and `totalValueUsd: null`
 while other holdings retain their valuations. To exercise missing quotes and
 price changes without waiting for the market, run
 `dotnet test backend.Test -c Release --filter FullyQualifiedName~Portfolio`.
+
+### Portfolio transaction history (CG-027)
+
+With the login cookie, send `GET /api/portfolio/transactions?page=1&limit=10`
+with no body. A 200 response contains `data.items`, `page`, `limit` and `hasNext`
+inside the data envelope. Trades include closed positions and use the recorded
+price and UTC timestamp. The server saves `coinName` and `coinSymbol` from the
+trade quote so history can display both after a full sale. Older trades without
+known labels can return null. Trades are ordered by timestamp descending, then ID
+descending. No provider request is made. An empty page returns an empty list.
+Guests receive 401. Page numbers start at 1 and limits range from 1 to 50.
+Invalid values and offsets above the supported integer range return 400.
+See the [dashboard checks](../frontend/README.md#portfolio-dashboard-cg-027).
 
 ### Watchlist API (CG-020)
 
