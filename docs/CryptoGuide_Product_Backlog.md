@@ -499,6 +499,13 @@ The developer confirmed [manual acceptance](../backend/README.md#virtual-trades-
 - AC: Unrealised P/L % = (current price − average buy price) / average buy price × 100. Round only for display. Test gains, losses, break-even, unequal purchase sizes, partial sales and reopening.
 - AC: Without a quote, keep quantity and average buy price available. Mark current price, current value and P/L unavailable.
 
+**Done, 22 December 2026.** The signed-in portfolio read returns open positions,
+weighted-average prices and unrealised P/L. Missing quotes leave recorded quantities
+and averages visible. All 242 backend tests passed in Release. The updated
+[Portfolio collection](api/Portfolio.postman_collection.json) passed 76 assertions
+across 37 requests with simulated quotes and isolated PostgreSQL.
+The developer confirmed [manual acceptance](../backend/README.md#portfolio-holdings-cg-026).
+
 **CG-027 — Build portfolio dashboard UI (M, M)**
 - AC: All signed-in users see a holdings table with coin, quantity, current price, average buy price, current value and unrealised P/L %. Show USD amounts and clearly distinguish gains (+), losses (−), break-even (0%) and unavailable quotes without relying on colour alone.
 - AC: Show transaction history separately, including closed positions.

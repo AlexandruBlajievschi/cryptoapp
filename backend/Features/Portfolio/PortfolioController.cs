@@ -12,6 +12,15 @@ namespace backend.Features.Portfolio;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class PortfolioController(PortfolioService service) : BaseApiController
 {
+    [HttpGet]
+    public async Task<IActionResult> Get(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+
+        return Ok(new { data = await service.GetAsync(userId, ct) });
+    }
+
     [HttpPost("transactions")]
     public async Task<IActionResult> Create([FromBody] CreateTransactionRequest request,
         [FromServices] CreateTransactionRequestValidator validator, CancellationToken ct)

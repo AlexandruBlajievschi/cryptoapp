@@ -227,7 +227,7 @@ local test accounts and leaves their virtual history in the database. Quote
 cache misses use the configured CoinMarketCap provider and require internet access.
 
 The collection registers and signs in both accounts in sequence. It refreshes
-the antiforgery token after each login. Expect 28 requests and 46 passing assertions,
+the antiforgery token after each login. Expect 37 requests and 76 passing assertions,
 including intentional HTTP errors. The owner buys 0.5 and 0.3 BTC, sells 0.2,
 fails to sell 0.7, sells the remaining 0.6, then buys 0.1. The second account
 cannot sell that 0.1 BTC. If quotes fail, check provider availability before
@@ -262,6 +262,35 @@ the quote before locking the portfolio row. A separate balance query after
 acquiring the lock includes trades committed by earlier writers. To verify
 concurrent first buys and conflicting sells with PostgreSQL and fake quotes,
 run `dotnet test backend.Test --filter FullyQualifiedName~TradeEndpointTests`.
+
+### Portfolio holdings (CG-026)
+
+Restart the API with the updated code. Import the updated Portfolio collection
+from the [virtual trades instructions](#virtual-trades-cg-025) and run it in order.
+The new requests call `GET /api/portfolio` with the login cookie and no body.
+Guests receive 401. A signed-in account without open positions receives 200,
+an empty `data.holdings` array and `data.totalValueUsd` of zero. Reading the
+portfolio does not create one.
+
+Inspect the owner's BTC quantity after each trade. Expect 0.5, 0.8, 0.6,
+still 0.6 after the rejected sale, then an empty list and finally 0.1.
+The second user should see an empty list. Postman checks the weighted average
+against the prices recorded on the BUY responses. A partial sale keeps that
+average. Buying after selling everything starts a new average.
+
+For each open position, `currentValueUsd` is quantity times the current USD
+price. `unrealizedPnlPercent` is the difference between current and average
+price divided by average price, multiplied by 100. A cached quote can give
+0% throughout a quick run. Check `quoteTimestampUtc` for the provider's
+update time. To observe a change, pause before logout and resend the GET
+after a new quote becomes available.
+
+Missing quotes leave coin ID, quantity and average price intact. Name, symbol,
+current price, quote time, value and P/L are null for the affected holding.
+The API returns 200 with `isValuationComplete: false` and `totalValueUsd: null`
+while other holdings retain their valuations. To exercise missing quotes and
+price changes without waiting for the market, run
+`dotnet test backend.Test -c Release --filter FullyQualifiedName~Portfolio`.
 
 ### Watchlist API (CG-020)
 

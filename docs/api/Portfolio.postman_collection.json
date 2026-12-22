@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "CryptoGuide | CG-025 virtual trades",
-    "description": "Run once in order with cookies enabled and an empty localhost cookie jar. Start the Development API with CoinMarketCap configured. Creates two disposable local accounts and virtual trades. Re-running creates fresh accounts. The quote calls use your configured market provider and cache. No real orders.",
+    "name": "CryptoGuide | CG-025 and CG-026 virtual portfolio",
+    "description": "Run once in order with cookies enabled and an empty localhost cookie jar. Start the Development API with CoinMarketCap configured. Creates two disposable local accounts and virtual trades. Re-running creates fresh accounts. The quote calls use your configured market provider and cache. No real orders. Portfolio reads check balances and weighted prices from the preceding trades. Cached prices may produce 0% P/L.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -11,6 +11,25 @@
     }
   ],
   "item": [
+    {
+      "name": "Guest cannot read holdings (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
     {
       "name": "Guest cannot buy (401)",
       "request": {
@@ -168,6 +187,34 @@
               "const token = pm.response.json().data.requestToken;",
               "pm.test(\"Token received\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
               "pm.collectionVariables.set(\"tradeCsrf\", token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "New owner has an empty portfolio (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "pm.test(\"No holdings and zero value\", () => {",
+              "    pm.expect(p.holdings).to.eql([]);",
+              "    pm.expect(p.totalValueUsd).to.equal(0);",
+              "});"
             ]
           }
         }
@@ -509,6 +556,47 @@
               "    pm.expect(t.unitPriceUsd).to.be.above(0);",
               "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
               "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});",
+              "pm.collectionVariables.set(\"btcAverage\", t.unitPriceUsd);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "First purchase (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "const h = p.holdings[0];",
+              "const average = Number(pm.collectionVariables.get(\"btcAverage\"));",
+              "pm.test(\"Open BTC quantity and weighted price\", () => {",
+              "    pm.expect(p.holdings.length).to.equal(1);",
+              "    pm.expect(h.cmcCoinId).to.equal(1);",
+              "    pm.expect(h.quantity).to.equal(0.5);",
+              "    pm.expect(h.averageBuyPriceUsd).to.be.closeTo(average, 0.00000001);",
+              "});",
+              "pm.test(\"Quote timestamp, valuation and unrealised P/L\", () => {",
+              "    pm.expect(h.isQuoteAvailable).to.equal(true);",
+              "    pm.expect(h.currentPriceUsd).to.be.above(0);",
+              "    pm.expect(Date.parse(h.quoteTimestampUtc)).to.be.above(0);",
+              "    pm.expect(h.currentValueUsd).to.be.closeTo(h.quantity * h.currentPriceUsd, 0.00000001);",
+              "    pm.expect(p.totalValueUsd).to.equal(h.currentValueUsd);",
+              "    pm.expect(h.unrealizedPnlPercent).to.be.closeTo((h.currentPriceUsd - average) / average * 100, 0.00000001);",
               "});"
             ]
           }
@@ -558,6 +646,48 @@
               "    pm.expect(t.unitPriceUsd).to.be.above(0);",
               "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
               "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});",
+              "const first = Number(pm.collectionVariables.get(\"btcAverage\"));",
+              "pm.collectionVariables.set(\"btcAverage\", (first * 0.5 + t.unitPriceUsd * 0.3) / 0.8);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Weighted average after two buys (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "const h = p.holdings[0];",
+              "const average = Number(pm.collectionVariables.get(\"btcAverage\"));",
+              "pm.test(\"Open BTC quantity and weighted price\", () => {",
+              "    pm.expect(p.holdings.length).to.equal(1);",
+              "    pm.expect(h.cmcCoinId).to.equal(1);",
+              "    pm.expect(h.quantity).to.equal(0.8);",
+              "    pm.expect(h.averageBuyPriceUsd).to.be.closeTo(average, 0.00000001);",
+              "});",
+              "pm.test(\"Quote timestamp, valuation and unrealised P/L\", () => {",
+              "    pm.expect(h.isQuoteAvailable).to.equal(true);",
+              "    pm.expect(h.currentPriceUsd).to.be.above(0);",
+              "    pm.expect(Date.parse(h.quoteTimestampUtc)).to.be.above(0);",
+              "    pm.expect(h.currentValueUsd).to.be.closeTo(h.quantity * h.currentPriceUsd, 0.00000001);",
+              "    pm.expect(p.totalValueUsd).to.equal(h.currentValueUsd);",
+              "    pm.expect(h.unrealizedPnlPercent).to.be.closeTo((h.currentPriceUsd - average) / average * 100, 0.00000001);",
               "});"
             ]
           }
@@ -614,6 +744,46 @@
       ]
     },
     {
+      "name": "Partial sale keeps average (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "const h = p.holdings[0];",
+              "const average = Number(pm.collectionVariables.get(\"btcAverage\"));",
+              "pm.test(\"Open BTC quantity and weighted price\", () => {",
+              "    pm.expect(p.holdings.length).to.equal(1);",
+              "    pm.expect(h.cmcCoinId).to.equal(1);",
+              "    pm.expect(h.quantity).to.equal(0.6);",
+              "    pm.expect(h.averageBuyPriceUsd).to.be.closeTo(average, 0.00000001);",
+              "});",
+              "pm.test(\"Quote timestamp, valuation and unrealised P/L\", () => {",
+              "    pm.expect(h.isQuoteAvailable).to.equal(true);",
+              "    pm.expect(h.currentPriceUsd).to.be.above(0);",
+              "    pm.expect(Date.parse(h.quoteTimestampUtc)).to.be.above(0);",
+              "    pm.expect(h.currentValueUsd).to.be.closeTo(h.quantity * h.currentPriceUsd, 0.00000001);",
+              "    pm.expect(p.totalValueUsd).to.equal(h.currentValueUsd);",
+              "    pm.expect(h.unrealizedPnlPercent).to.be.closeTo((h.currentPriceUsd - average) / average * 100, 0.00000001);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Oversell rejected (409)",
       "request": {
         "method": "POST",
@@ -646,6 +816,46 @@
             "exec": [
               "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
               "pm.test(\"Insufficient holdings\", () => pm.expect(pm.response.json().title).to.equal(\"Insufficient holdings.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rejected oversell leaves balance intact (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "const h = p.holdings[0];",
+              "const average = Number(pm.collectionVariables.get(\"btcAverage\"));",
+              "pm.test(\"Open BTC quantity and weighted price\", () => {",
+              "    pm.expect(p.holdings.length).to.equal(1);",
+              "    pm.expect(h.cmcCoinId).to.equal(1);",
+              "    pm.expect(h.quantity).to.equal(0.6);",
+              "    pm.expect(h.averageBuyPriceUsd).to.be.closeTo(average, 0.00000001);",
+              "});",
+              "pm.test(\"Quote timestamp, valuation and unrealised P/L\", () => {",
+              "    pm.expect(h.isQuoteAvailable).to.equal(true);",
+              "    pm.expect(h.currentPriceUsd).to.be.above(0);",
+              "    pm.expect(Date.parse(h.quoteTimestampUtc)).to.be.above(0);",
+              "    pm.expect(h.currentValueUsd).to.be.closeTo(h.quantity * h.currentPriceUsd, 0.00000001);",
+              "    pm.expect(p.totalValueUsd).to.equal(h.currentValueUsd);",
+              "    pm.expect(h.unrealizedPnlPercent).to.be.closeTo((h.currentPriceUsd - average) / average * 100, 0.00000001);",
+              "});"
             ]
           }
         }
@@ -694,6 +904,34 @@
               "    pm.expect(t.unitPriceUsd).to.be.above(0);",
               "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
               "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Full sale removes position (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "pm.test(\"No holdings and zero value\", () => {",
+              "    pm.expect(p.holdings).to.eql([]);",
+              "    pm.expect(p.totalValueUsd).to.equal(0);",
               "});"
             ]
           }
@@ -781,6 +1019,47 @@
               "    pm.expect(t.unitPriceUsd).to.be.above(0);",
               "    pm.expect(t.totalUsd).to.be.closeTo(t.quantity * t.unitPriceUsd, 0.00000001);",
               "    pm.expect(t.occurredAtUtc).to.match(/Z$/);",
+              "});",
+              "pm.collectionVariables.set(\"btcAverage\", t.unitPriceUsd);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reopening resets average (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "const h = p.holdings[0];",
+              "const average = Number(pm.collectionVariables.get(\"btcAverage\"));",
+              "pm.test(\"Open BTC quantity and weighted price\", () => {",
+              "    pm.expect(p.holdings.length).to.equal(1);",
+              "    pm.expect(h.cmcCoinId).to.equal(1);",
+              "    pm.expect(h.quantity).to.equal(0.1);",
+              "    pm.expect(h.averageBuyPriceUsd).to.be.closeTo(average, 0.00000001);",
+              "});",
+              "pm.test(\"Quote timestamp, valuation and unrealised P/L\", () => {",
+              "    pm.expect(h.isQuoteAvailable).to.equal(true);",
+              "    pm.expect(h.currentPriceUsd).to.be.above(0);",
+              "    pm.expect(Date.parse(h.quoteTimestampUtc)).to.be.above(0);",
+              "    pm.expect(h.currentValueUsd).to.be.closeTo(h.quantity * h.currentPriceUsd, 0.00000001);",
+              "    pm.expect(p.totalValueUsd).to.equal(h.currentValueUsd);",
+              "    pm.expect(h.unrealizedPnlPercent).to.be.closeTo((h.currentPriceUsd - average) / average * 100, 0.00000001);",
               "});"
             ]
           }
@@ -806,7 +1085,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
-              "[\"tradePassword\",\"tradeEmail\",\"tradeCsrf\"].forEach(k => pm.collectionVariables.unset(k));"
+              "[\"tradePassword\",\"tradeEmail\",\"tradeCsrf\"].forEach(k => pm.collectionVariables.unset(k));",
+              "pm.collectionVariables.unset(\"btcAverage\");"
             ]
           }
         }
@@ -974,6 +1254,34 @@
             "exec": [
               "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
               "pm.test(\"Insufficient holdings\", () => pm.expect(pm.response.json().title).to.equal(\"Insufficient holdings.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second user cannot see first user's BTC (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/portfolio"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json().data;",
+              "pm.test(\"USD portfolio and complete valuation\", () => {",
+              "    pm.expect(p.quoteCurrency).to.equal(\"USD\");",
+              "    pm.expect(p.isValuationComplete).to.equal(true);",
+              "});",
+              "pm.test(\"No holdings and zero value\", () => {",
+              "    pm.expect(p.holdings).to.eql([]);",
+              "    pm.expect(p.totalValueUsd).to.equal(0);",
+              "});"
             ]
           }
         }

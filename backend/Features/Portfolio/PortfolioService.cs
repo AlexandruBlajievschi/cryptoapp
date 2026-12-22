@@ -1,4 +1,6 @@
 using backend.Features.Markets;
+using backend.Features.Markets.Contracts;
+using backend.Features.Markets.Exceptions;
 using backend.Features.Portfolio.Contracts;
 using backend.Features.Portfolio.CreateTransaction;
 using backend.Features.Portfolio.Entities;
@@ -11,6 +13,41 @@ public enum TradeFailure { UnknownCoin, UnavailablePrice, InsufficientHoldings }
 
 public class PortfolioService(AppDbContext db, MarketService market, TimeProvider clock)
 {
+    public async Task<PortfolioDto> GetAsync(string userId, CancellationToken ct)
+    {
+        var trades = await db.VirtualPortfolios.AsNoTracking()
+            .Where(p => p.UserId == userId)
+            .SelectMany(p => p.Transactions)
+            .ToListAsync(ct);
+        var positions = PortfolioCalculator.OpenPositions(trades).ToArray();
+        var holdings = new HoldingDto[positions.Length];
+
+        // Limit concurrent cache misses while keeping the result ordered by coin ID.
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct };
+        await Parallel.ForEachAsync(Enumerable.Range(0, positions.Length), options, async (i, token) =>
+        {
+            var position = positions[i];
+            var quote = await GetQuoteAsync(position.CmcCoinId, token);
+            holdings[i] = new HoldingDto(position.CmcCoinId, quote?.Name, quote?.Symbol,
+                position.Quantity, position.AverageBuyPriceUsd, quote?.PriceUsd, quote?.LastUpdatedUtc);
+        });
+        return new PortfolioDto(holdings);
+    }
+
+    private async Task<CoinDto?> GetQuoteAsync(int coinId, CancellationToken ct)
+    {
+        try
+        {
+            var quote = await market.GetCoinByIdAsync(ct, coinId);
+            return quote?.Value.PriceUsd > 0 ? quote.Value : null;
+        }
+        catch (MarketDataProviderException)
+        {
+            // A provider outage must not hide the user's recorded position.
+            return null;
+        }
+    }
+
     public async Task<(TransactionDto? Trade, TradeFailure? Failure)> CreateAsync(
         string userId, CreateTransactionRequest request, CancellationToken ct)
     {
