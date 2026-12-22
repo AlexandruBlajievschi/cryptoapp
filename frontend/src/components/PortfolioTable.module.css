@@ -42,7 +42,17 @@
   display: none;
 }
 
+.table th:nth-child(7) {
+  width: 9.5rem;
+}
+
 @media (max-width: 62em) {
+  .table tbody tr > td:nth-child(7) {
+    grid-column: 1 / -1;
+  }
+  .table tbody td:nth-child(7) .label {
+    display: none;
+  }
   .table,
   .table tbody {
     display: block;

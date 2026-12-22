@@ -250,6 +250,10 @@ send the same POST with this body and expect 201.
 { "cmcCoinId": 1, "side": "SELL", "quantity": 0.25 }
 ```
 
+The [browser form](../frontend/README.md#simulated-trades-cg-028) sends quantity
+as decimal text to preserve all digits when the server binds the value to a
+decimal. Numeric JSON quantities are also supported.
+
 Only BUY and SELL are valid. Quantities must be positive with at most 12 integer
 and 16 fractional digits. Malformed JSON, extra properties, invalid inputs or
 a missing antiforgery token return 400. Guests receive 401. Unknown coins

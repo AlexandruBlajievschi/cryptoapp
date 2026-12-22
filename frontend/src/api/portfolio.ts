@@ -1,4 +1,5 @@
-import { getJson } from '../lib/http'
+import { getJson, postJson, HttpError } from '../lib/http'
+import { antiforgeryHeaders, getCurrentUser } from './auth'
 
 export type Holding = {
   cmcCoinId: number
@@ -28,6 +29,34 @@ export type Trade = {
   unitPriceUsd: number
   totalUsd: number
   occurredAtUtc: string
+}
+
+// Keep the decimal text intact until the API binds it to a decimal.
+export async function submitTrade(
+  userId: string,
+  cmcCoinId: number,
+  side: Trade['side'],
+  quantity: string,
+) {
+  const headers = await antiforgeryHeaders()
+  // An account change in another tab must not redirect a pending trade.
+  if ((await getCurrentUser())?.id !== userId) throw new HttpError(401)
+  const { data } = await postJson<{ data: Trade }>(
+    '/api/portfolio/transactions',
+    { cmcCoinId, side, quantity },
+    undefined,
+    headers,
+  )
+  if (
+    !Number.isInteger(data?.id) ||
+    data.cmcCoinId !== cmcCoinId ||
+    data.side !== side ||
+    !Number.isFinite(data.unitPriceUsd) ||
+    !Number.isFinite(data.totalUsd) ||
+    !Number.isFinite(data.quantity)
+  )
+    throw new Error('Missing trade confirmation')
+  return data
 }
 
 type HistoryPage = { items: Trade[]; page: number; hasNext: boolean }

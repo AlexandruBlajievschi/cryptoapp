@@ -523,6 +523,13 @@ The developer confirmed [manual acceptance](../frontend/README.md#portfolio-dash
 - AC: Signed-in user can submit buy/sell quantities, sees reference quote and confirmation, and updated holdings.
 - AC: Validation errors do not discard typed inputs unnecessarily; invalid double-submits are guarded.
 
+**Done, 22 December 2026.** Signed-in users can buy and sell from coin details
+and holdings. The form shows the reference quote, estimated total and confirmed
+trade, retains input on errors and prevents repeated submissions while pending.
+All 246 backend tests, 137 frontend tests and 60 browser checks passed with
+simulated market responses. Lint, type checks and the production build passed.
+The developer confirmed [manual acceptance](../frontend/README.md#simulated-trades-cg-028).
+
 ### Milestone G — Stripe and Premium (Sprint 6)
 
 **CG-029 — Configure Stripe sandbox and product (M, S)**

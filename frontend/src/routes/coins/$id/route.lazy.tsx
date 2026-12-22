@@ -15,6 +15,7 @@ import {
   Title,
 } from '@mantine/core'
 import { MarketFooter } from '../../../components/MarketFooter'
+import { CoinTrading } from '../../../components/TradeDialog'
 import { WatchlistButton } from '../../../components/WatchlistButton'
 import { getMarketCoin } from '../../../api/getMarketCoin'
 import { HttpError } from '../../../lib/http'
@@ -124,7 +125,10 @@ function CoinDetail() {
                     {coin.symbol}
                   </Badge>
                 </Stack>
-                <WatchlistButton key={coin.id} coinId={coin.id} />
+                <Group gap="sm" align="start">
+                  <CoinTrading key={'trade-' + coin.id} coin={coin} />
+                  <WatchlistButton key={coin.id} coinId={coin.id} />
+                </Group>
               </Group>
               {isFetching && (
                 <Text role="status" size="sm" c="blue.9">

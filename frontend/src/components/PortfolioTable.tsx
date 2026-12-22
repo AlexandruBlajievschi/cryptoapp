@@ -7,6 +7,7 @@ import {
   formatFullPercentChange,
   formatUtcTimestamp,
 } from '../lib/marketFormat'
+import { TradeButtons, type TradeDraft } from './TradeDialog'
 import classes from './PortfolioTable.module.css'
 
 const quantity = new Intl.NumberFormat('en-US', { maximumFractionDigits: 16 })
@@ -102,7 +103,13 @@ function PortfolioTable({
   )
 }
 
-export function HoldingsTable({ holdings }: { holdings: Holding[] }) {
+export function HoldingsTable({
+  holdings,
+  onTrade,
+}: {
+  holdings: Holding[]
+  onTrade: (draft: TradeDraft) => void
+}) {
   return (
     <PortfolioTable
       title="Holdings"
@@ -113,18 +120,47 @@ export function HoldingsTable({ holdings }: { holdings: Holding[] }) {
         'Avg. buy price',
         'Value',
         'Unrealised P&L',
+        'Trade',
       ]}
-      rows={holdings.map((h) => ({
-        id: h.cmcCoinId,
-        cells: [
-          <Coin key="coin" id={h.cmcCoinId} holding={h} />,
-          quantity.format(h.quantity),
-          usd(h.currentPriceUsd),
-          usd(h.averageBuyPriceUsd),
-          <strong key="value">{usd(h.currentValueUsd)}</strong>,
-          <ReturnPercent key="pnl" value={h.unrealizedPnlPercent} />,
-        ],
-      }))}
+      rows={holdings.map((h) => {
+        const { name, symbol, currentPriceUsd } = h
+        return {
+          id: h.cmcCoinId,
+          cells: [
+            <Coin key="coin" id={h.cmcCoinId} holding={h} />,
+            quantity.format(h.quantity),
+            usd(h.currentPriceUsd),
+            usd(h.averageBuyPriceUsd),
+            <strong key="value">{usd(h.currentValueUsd)}</strong>,
+            <ReturnPercent key="pnl" value={h.unrealizedPnlPercent} />,
+            currentPriceUsd !== null &&
+            currentPriceUsd > 0 &&
+            name &&
+            symbol ? (
+              <TradeButtons
+                key="trade"
+                compact
+                name={name}
+                onSelect={(side) =>
+                  onTrade({
+                    id: h.cmcCoinId,
+                    name,
+                    symbol,
+                    price: currentPriceUsd,
+                    time: h.quoteTimestampUtc,
+                    side,
+                    owned: h.quantity,
+                  })
+                }
+              />
+            ) : (
+              <Text key="trade" size="xs" c="dimmed">
+                Quote required
+              </Text>
+            ),
+          ],
+        }
+      })}
     />
   )
 }

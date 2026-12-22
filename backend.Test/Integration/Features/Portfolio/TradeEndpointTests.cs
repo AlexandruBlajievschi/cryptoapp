@@ -291,6 +291,18 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         Assert.Equal(0, _quotes.Calls);
     }
 
+    [Fact]
+    public async Task BrowserCanSubmitDecimalTextWithoutLosingFractionalDigits()
+    {
+        await Login(_client);
+        var response = await _client.PostAsJsonAsync(Url, new
+        {
+            cmcCoinId = 1, side = "BUY", quantity = "12.1234567890123456"
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(12.1234567890123456m, Assert.Single(Assert.Single(await Portfolios()).Transactions).Quantity);
+    }
+
     private sealed class Quotes : HttpMessageHandler
     {
         public int Calls;

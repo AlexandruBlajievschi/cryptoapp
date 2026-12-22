@@ -16,6 +16,7 @@ import {
 import { IconRefresh, IconWallet, IconInfoCircle } from '@tabler/icons-react'
 import { getHistory, getPortfolio } from '../api/portfolio'
 import { SignInButton } from '../components/AppHeader'
+import { TradeDialog, type TradeDraft } from '../components/TradeDialog'
 import { HoldingsTable, HistoryTable } from '../components/PortfolioTable'
 import { formatPriceUsd, formatUtcTimestamp } from '../lib/marketFormat'
 import { HttpError } from '../lib/http'
@@ -79,6 +80,7 @@ function Portfolio() {
 
 function AccountPortfolio({ userId }: { userId: string }) {
   const [page, setPage] = useState(1)
+  const [draft, setDraft] = useState<TradeDraft | null>(null)
   const client = useQueryClient()
   const options = {
     gcTime: 0,
@@ -119,6 +121,14 @@ function AccountPortfolio({ userId }: { userId: string }) {
   )
   return (
     <>
+      {draft && (
+        <TradeDialog
+          draft={draft}
+          userId={userId}
+          onClose={() => setDraft(null)}
+          onRecorded={() => setPage(1)}
+        />
+      )}
       {portfolio.isError ? (
         <Failure name="holdings" retry={() => void portfolio.refetch()} />
       ) : !data ? (
@@ -179,7 +189,7 @@ function AccountPortfolio({ userId }: { userId: string }) {
             </Group>
             {holdings.length ? (
               <>
-                <HoldingsTable holdings={holdings} />
+                <HoldingsTable holdings={holdings} onTrade={setDraft} />
                 <Stack p="md" gap={4}>
                   <Text size="sm" c="gray.7">
                     Unrealised P&amp;L compares the current price with your
@@ -201,8 +211,8 @@ function AccountPortfolio({ userId }: { userId: string }) {
               </>
             ) : (
               <Text px="md" pb="lg" c="dimmed" size="sm">
-                No open holdings. Coins you buy in the simulation will appear
-                here.
+                No open holdings. Browse the market, open a coin and select Buy
+                to record a virtual purchase.
               </Text>
             )}
           </Paper>

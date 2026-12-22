@@ -268,10 +268,9 @@ for guests and account holders.
 1. Sign in with an existing account. Check the empty state or compare the holdings
    with `GET /api/portfolio` in the browser's Network tab. Verify the total,
    prices, quantities and signed unrealised percentages.
-2. To add a trade before the trade form ships, follow the
-   [individual Postman steps](../backend/README.md#virtual-trades-cg-025)
-   using the same account. The full collection creates separate accounts.
-   Select **Refresh** in the browser. Confirm that the newest trade appears first.
+2. Use the [simulated trade form](#simulated-trades-cg-028) to buy a coin.
+   Confirm that the newest trade appears first. For trades submitted from
+   Postman, sign in with the same account and select **Refresh** in the browser.
 3. Sell the remaining balance. The position leaves Holdings and its trades stay
    in Transaction history. With more than ten trades, use **Next** and **Previous**.
    Paging should request only history. Check the same flow at 320px width.
@@ -283,6 +282,25 @@ for guests and account holders.
    **Unavailable**. Check that the name and symbol remain visible for both BUY
    and SELL after closing a position. Only older trades without saved metadata
    or matching holdings fall back to a CMC ID. History needs no price request.
+
+## Simulated trades (CG-028)
+
+1. Open a coin from the dashboard. Sign in, select **Buy** and check the
+   reference price, quote time and simulation notice. Enter `0.5`, check the
+   estimated total and cancel. No trade should be recorded.
+2. Repeat and select **Confirm buy**. Check the recorded unit price and total.
+   The server uses its current quote, which can differ from the estimate.
+   Select **View portfolio** to see your new holding and history.
+3. From Holdings, select **Sell**. Try zero, a negative number and an amount
+   greater than your balance. The quantity should remain editable. Use a
+   decimal point and at most 12 whole digits and 16 fractional digits.
+4. Sell part of the balance and then the remainder. The portfolio should
+   update without a reload. The closed position leaves Holdings, and its
+   trades keep their names and symbols in history.
+5. On a slow connection, press confirm twice. Check for a single transaction
+   POST. If a timeout leaves the result uncertain, check history before
+   resubmitting. During a price outage, wait for the provider to recover.
+   Check the same flow at 320px width.
 
 ## Watchlist (CG-021)
 
