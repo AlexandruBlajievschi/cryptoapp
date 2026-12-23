@@ -1,4 +1,6 @@
 using backend.Infrastructure.Caching;
+using backend.Infrastructure.Configuration;
+using backend.Infrastructure.ExternalApis.Stripe;
 using backend.ExceptionHandling;
 using backend.Features.Auth;
 using backend.Features.Auth.Entities;
@@ -22,11 +24,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 if (builder.Environment.IsDevelopment())
 {
-    DatabaseConfiguration.LoadLocalEnv(builder.Configuration, builder.Environment.ContentRootPath);
+    LocalEnvironmentConfiguration.LoadLocalEnv(builder.Configuration, builder.Environment.ContentRootPath);
 }
 
 // Add services to the container.
 builder.Services.AddOpenApi();
+builder.Services.AddStripeOptions();
 builder.Services.AddControllersWithViews(); // Includes MVC antiforgery filters.
 builder.Services.AddAntiforgery();
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>

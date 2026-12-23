@@ -536,6 +536,13 @@ The developer confirmed [manual acceptance](../frontend/README.md#simulated-trad
 - AC: Stripe test-mode Product/recurring Price are configured; IDs and secrets stored outside Git.
 - AC: Local README documents use of Stripe CLI/test account and unequivocally forbids live keys for v1.
 
+**Done, 23 December 2026.** The developer confirmed CLI retrieval of the
+sandbox product and recurring USD 4.99 monthly price. Development reads the
+ignored root `.env`. All 258 backend tests passed with fake Stripe settings.
+The developer confirmed the [manual startup checks](../README.md#stripe-sandbox-cg-029),
+including rejection of an empty configuration. Previously, leaving all three
+fields blank bypassed validation. Startup now requires all three settings.
+
 **CG-030 — Implement Checkout Session initiation (M, M)**
 - AC: Authorized backend endpoint creates a Stripe-hosted subscription Checkout Session for configured Price and logged-in user.
 - AC: User is redirected to Stripe hosted Checkout; no credit card data touches our API.

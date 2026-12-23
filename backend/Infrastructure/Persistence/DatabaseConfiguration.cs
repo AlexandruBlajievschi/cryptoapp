@@ -1,33 +1,9 @@
-using Microsoft.Extensions.Configuration.Memory;
 using Npgsql;
 
 namespace backend.Infrastructure.Persistence;
 
 public static class DatabaseConfiguration
 {
-    public static void LoadLocalEnv(ConfigurationManager configuration, string contentRootPath)
-    {
-        // dotnet run/EF use backend as the content root; running from the repo uses its root.
-        var envPath = Path.Combine(contentRootPath, ".env");
-        if (!File.Exists(envPath))
-        {
-            envPath = Path.GetFullPath(Path.Combine(contentRootPath, "..", ".env"));
-        }
-
-        if (!File.Exists(envPath))
-        {
-            return;
-        }
-
-        // Keep the file local to configuration, without changing process environment variables.
-        // Existing environment variables and command-line configuration take precedence.
-        var values = DotNetEnv.Env.NoEnvVars().Load(envPath)
-            .Where(pair => pair.Key.StartsWith("POSTGRES_", StringComparison.Ordinal))
-            .Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value));
-
-        configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = values });
-    }
-
     public static string GetConnectionString(IConfiguration configuration)
     {
         var explicitConnection = configuration.GetConnectionString("DefaultConnection");

@@ -27,7 +27,14 @@ public class ApiWebApplicationFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Database:ApplyMigrationsOnStartup"] = "false" }));
+            new Dictionary<string, string?>
+            {
+                ["Database:ApplyMigrationsOnStartup"] = "false",
+                // Development hosts must never use a developer's local billing credentials.
+                ["Stripe:SecretKey"] = "sk_test_fake",
+                ["Stripe:ProductId"] = "prod_fake",
+                ["Stripe:PriceId"] = "price_fake"
+            }));
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();

@@ -1,3 +1,4 @@
+using backend.Infrastructure.Configuration;
 using backend.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -76,7 +77,7 @@ public class DatabaseConfigurationTests
                 ["POSTGRES_PORT"] = "5434"
             });
 
-            DatabaseConfiguration.LoadLocalEnv(configuration, useBackendDirectory ? backend : root);
+            LocalEnvironmentConfiguration.LoadLocalEnv(configuration, useBackendDirectory ? backend : root);
             var connection = new NpgsqlConnectionStringBuilder(
                 DatabaseConfiguration.GetConnectionString(configuration));
 

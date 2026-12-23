@@ -23,7 +23,8 @@ A cryptocurrency application with a .NET backend and frontend.
 
 Install frontend dependencies once with `npm --prefix frontend install`. Then run
 these commands from the repository root after configuring `.env` as
-described in [Local PostgreSQL setup](docs/Local_PostgreSQL.md).
+described in [Local PostgreSQL setup](docs/Local_PostgreSQL.md) and
+[Stripe sandbox](#stripe-sandbox-cg-029).
 
 ```bash
 make up
@@ -40,6 +41,44 @@ the database volume.
 `make test` runs `dotnet test` for `backend.Test/backend.Test.csproj`. Docker must
 be running for database integration tests, which create their own temporary
 containers; the development database and API do not need to be running.
+
+## Stripe sandbox (CG-029)
+
+**Live Stripe keys and real payments are forbidden in v1.** Stay in the Crypto Guide
+sandbox. In Product catalog, add CryptoGuide Premium with an active flat-rate,
+recurring USD 4.99 monthly price. Reuse the existing product and price if present.
+See [Stripe's product guide](https://docs.stripe.com/products-prices/manage-prices).
+
+Install the [Stripe CLI](https://docs.stripe.com/stripe-cli/install), then run
+these commands with the IDs from the sandbox dashboard. Select the same sandbox
+during login. The CLI login and the backend secret are configured separately.
+
+```powershell
+stripe login
+stripe products retrieve <product-id>
+stripe prices retrieve <price-id>
+```
+
+Replace the angle-bracket placeholders before running. Check both objects have
+`livemode=false` and are active. The price must reference the product, with
+`currency=usd`, `unit_amount=499`, and an interval of one month.
+
+Copy the three empty Stripe entries from `.env.example` into the ignored root
+`.env` if missing. Fill in `Stripe__ProductId` and `Stripe__PriceId` from the
+catalog and `Stripe__SecretKey` from the sandbox's **Developers → API keys**.
+Use the secret beginning with `sk_test_`. Keep all values out of Git and the
+frontend. Never paste the key into chat, screenshots or shell commands.
+
+Development loads the file as a fallback. Process environment variables and
+command-line settings take precedence. Restart the backend after changes.
+With PostgreSQL running, use `dotnet run --project backend` to check startup.
+
+- All three Stripe settings are required. If all are empty or absent, startup
+  fails and reports all three missing fields. Tests supply fake settings.
+- With both IDs set, an empty key or the dummy value `sk_live_rejected` must
+  stop startup with a message naming `Stripe:SecretKey` without printing its value.
+- Restore the sandbox settings and confirm startup succeeds. Startup checks
+  formats locally. It makes no Stripe request and cannot verify key ownership.
 
 ## Local database
 

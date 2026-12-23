@@ -8,7 +8,8 @@ See [database setup and persistence checks](../docs/Local_PostgreSQL.md).
 the root `.env` with the same `POSTGRES_*` settings Compose uses. Development
 startup applies migrations automatically after you start PostgreSQL with Compose.
 The backend reads this file in
-Development; no user-secrets copy is required. Existing market API tests do not
+Development. Configure the required [Stripe sandbox settings](../README.md#stripe-sandbox-cg-029)
+in the same file. No user-secrets copy is required. Existing market API tests do not
 require Docker.
 
 ### Learning persistence foundation (CG-015 / CG-011)
