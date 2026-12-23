@@ -14,6 +14,14 @@ namespace backend.Features.Billing;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BillingController(BillingService billing) : BaseApiController
 {
+    [HttpGet("entitlements")]
+    public async Task<IActionResult> Entitlements(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId)) return Unauthorized();
+        return Ok(new { data = await billing.GetEntitlementsAsync(userId, ct) });
+    }
+
     [HttpPost("webhook")]
     [AllowAnonymous]
     [IgnoreAntiforgeryToken]

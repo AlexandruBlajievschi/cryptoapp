@@ -70,3 +70,9 @@ Content-Type: application/json
   "livemode": false,
   "data": { "object": { "id": "sub_fake" } }
 }
+
+### 11. No body. Guest 401, signed in 200 with current Free or Premium plan.
+GET {{backend_HostAddress}}/api/billing/entitlements
+
+### 12. Development only. No body. Guest 401, Free 403, Premium 200.
+GET {{backend_HostAddress}}/api/billing/premium-check

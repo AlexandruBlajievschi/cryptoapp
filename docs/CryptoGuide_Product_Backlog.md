@@ -573,6 +573,15 @@ frontend type checks and lint passed.
 - AC: Premium-only endpoints are denied to guests and Free users, even if React requests them directly.
 - AC: Inactive/cancelled or failed subscription status follows explicitly documented access rules.
 
+**Done, 23 December 2026.** The developer confirmed the
+[Postman and Stripe sandbox checks](../README.md#premium-entitlements-cg-032).
+The authenticated endpoint and Premium policy share the documented
+[access rules](../backend/README.md#premium-entitlements-cg-032). An unpaid
+Checkout session explained the initial 403. Access requires a synchronized
+active subscription. All 291 backend tests passed in Release, including
+ownership, expiry and same-session changes through signed webhook fixtures.
+Frontend type checks, production build and lint passed.
+
 **CG-033 — Implement Premium features (M, L)**
 - AC: Premium user can have up to 5 watchlists, each up to 50 coins; Free user remains capped at one/10.
 - AC: Premium portfolio analytics show allocation percentages, total cost basis and unrealised P/L in USD using CG-026 averages. Average buy price and P/L percentage remain available to free users.

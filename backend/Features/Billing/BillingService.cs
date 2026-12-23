@@ -1,3 +1,4 @@
+using backend.Features.Billing.Contracts;
 using backend.Features.Billing.Entities;
 using backend.Infrastructure.ExternalApis.Stripe;
 using backend.Infrastructure.Persistence;
@@ -10,6 +11,19 @@ public class BillingService(IStripeCheckoutClient stripe, AppDbContext db,
     StripeWebhookVerifier verifier, StripeSubscriptionClient subscriptions, IOptions<StripeOptions> options,
     TimeProvider clock, ILogger<BillingService> logger)
 {
+    public async Task<EntitlementsDto> GetEntitlementsAsync(string userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var priceId = options.Value.PriceId;
+        return await db.BillingSubscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId && s.StripePriceId == priceId &&
+                        s.Status == "active" && s.CurrentPeriodEndUtc > now)
+            .OrderByDescending(s => s.CurrentPeriodEndUtc)
+            .ThenBy(s => s.CancelAtPeriodEnd)
+            .Select(s => new EntitlementsDto(s.CurrentPeriodEndUtc, s.CancelAtPeriodEnd))
+            .FirstOrDefaultAsync(ct) ?? new EntitlementsDto(null, false);
+    }
+
     // A null URL means another subscription or an unconfirmed Checkout blocks purchase.
     public async Task<string?> StartCheckoutAsync(string userId, CancellationToken ct)
     {

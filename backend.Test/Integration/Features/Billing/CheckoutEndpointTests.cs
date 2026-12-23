@@ -23,6 +23,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
             httpClient: new SystemNetHttpClient(new HttpClient(_stripe), maxNetworkRetries: 0));
         services.AddSingleton(new SessionService(client));
         services.AddSingleton(new SubscriptionService(client));
+        services.AddSingleton<TimeProvider>(new FixedClock());
     });
 
     private static async Task Token(HttpClient client)
@@ -127,6 +128,74 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.Single(_stripe.Keys.Distinct());
     }
 
+    private const string Entitlements = "/api/billing/entitlements";
+    private const string PremiumCheck = "/api/billing/premium-check";
+
+    private static async Task AssertAccess(HttpClient client, bool premium, bool cancel = false,
+        string query = "")
+    {
+        using var response = await client.GetAsync(Entitlements + query);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var data = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+        Assert.Equal(4, data.EnumerateObject().Count());
+        Assert.Equal(premium, data.GetProperty("isPremium").GetBoolean());
+        Assert.Equal(premium ? "Premium" : "Free", data.GetProperty("plan").GetString());
+        Assert.Equal(cancel, data.GetProperty("cancelAtPeriodEnd").GetBoolean());
+        var end = data.GetProperty("currentPeriodEndUtc");
+        if (premium) Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1900000000), end.GetDateTimeOffset());
+        else Assert.Equal(JsonValueKind.Null, end.ValueKind);
+        using var check = await client.GetAsync(PremiumCheck + query);
+        Assert.Equal(premium ? HttpStatusCode.OK : HttpStatusCode.Forbidden, check.StatusCode);
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(1850000000);
+    }
+
+    [Fact]
+    public async Task PremiumRequiresOwnActiveUnexpiredSubscriptionForConfiguredPrice()
+    {
+        var clock = new FixedClock();
+        await using var factory = await database.CreateFactoryAsync(s => s.AddSingleton<TimeProvider>(clock));
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Entitlements)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(PremiumCheck)).StatusCode);
+        var owner = await Login(client);
+        await AssertAccess(client, false);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = Subscription(owner, "sub_a", "active");
+        row.CurrentPeriodEndUtc = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+        db.BillingSubscriptions.Add(row);
+        await db.SaveChangesAsync();
+        await AssertAccess(client, true);
+        using var other = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(other);
+        await AssertAccess(other, false, query: $"?userId={owner}&isPremium=true&status=active");
+
+        row.StripePriceId = "price_other";
+        await db.SaveChangesAsync();
+        await AssertAccess(client, false);
+        row.StripePriceId = "price_fake";
+        foreach (var status in new[] { "trialing", "past_due", "unpaid", "canceled", "incomplete",
+                     "incomplete_expired", "paused", "unknown" })
+        {
+            row.Status = status;
+            await db.SaveChangesAsync();
+            await AssertAccess(client, false);
+        }
+        row.Status = "active";
+        row.CancelAtPeriodEnd = true;
+        foreach (var end in new DateTimeOffset?[] { clock.GetUtcNow(), clock.GetUtcNow().AddSeconds(-1), null })
+        {
+            row.CurrentPeriodEndUtc = end;
+            await db.SaveChangesAsync();
+            await AssertAccess(client, false);
+        }
+    }
+
     [Fact]
     public async Task CancellationWebhookAllowsImmediateRepurchaseAndPreservesHistory()
     {
@@ -134,15 +203,23 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         using var client = ApiWebApplicationFactory.CreateApiClient(factory);
         var user = await Login(client);
         var first = await Checkout(client);
+        await AssertAccess(client, false);
         _stripe.Status = "complete";
         await DeliverSubscription(client, "created");
+        await AssertAccess(client, true);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        _stripe.SubscriptionStatus = "past_due";
+        await DeliverSubscription(client, "updated");
+        await AssertAccess(client, false);
+        _stripe.SubscriptionStatus = "active";
         _stripe.CancelAtPeriodEnd = true;
         await DeliverSubscription(client, "updated");
+        await AssertAccess(client, true, cancel: true);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
         _stripe.CancelAtPeriodEnd = false;
         _stripe.SubscriptionStatus = "canceled";
         await DeliverSubscription(client, "deleted");
+        await AssertAccess(client, false);
 
         Assert.NotEqual(first, await Checkout(client));
         Assert.Equal(2, _stripe.Keys.Distinct().Count());
@@ -150,6 +227,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
         _stripe.SubscriptionStatus = "active";
         await DeliverSubscription(client, "created");
+        await AssertAccess(client, true);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var rows = await db.BillingSubscriptions.Where(s => s.UserId == user).ToListAsync();
@@ -175,6 +253,9 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
         await DeliverSubscription(client, "created");
         _stripe.Failure = 503; // An active subscription should block even if Checkout lookup is unavailable.
+        var calls = _stripe.Calls;
+        await AssertAccess(client, true);
+        Assert.Equal(calls, _stripe.Calls);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
         Assert.Single(_stripe.Keys);
     }
@@ -223,6 +304,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
 
     private sealed class StripeHandler : HttpMessageHandler
     {
+        public int Calls;
         public List<string> Keys { get; } = [];
         public string Body = "";
         public string Status = "open";
@@ -233,6 +315,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            Interlocked.Increment(ref Calls);
             var create = request.Method == HttpMethod.Post;
             if (create)
             {

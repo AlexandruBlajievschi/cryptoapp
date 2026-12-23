@@ -1,0 +1,586 @@
+{
+  "info": {
+    "name": "CryptoGuide CG-032 | Premium entitlements",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Use a fresh localhost cookie jar with cookies enabled. Run folder 1 first. Run each subsequent folder separately after the indicated sandbox change. Folder 2 creates a sandbox Checkout session. For an existing subscriber start with folder 6 using local environment variables cg32Email and cg32Password, then run folder 3 or 4. Never share credentials or Checkout URLs."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5123"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 | Guest and Free - creates one local account",
+      "item": [
+        {
+          "name": "Guest entitlements (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/entitlements"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "pm.collectionVariables.set(\"cg32Email\", pm.variables.replaceIn(\"cg32-{{$guid}}@example.test\"));",
+                  "pm.collectionVariables.set(\"cg32Password\", pm.variables.replaceIn(\"Test!9{{$guid}}\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest Premium request (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh antiforgery token (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/antiforgery"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"cg32Token\", pm.response.json().data.requestToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg32Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg32Email}}\",\n  \"password\": \"{{cg32Password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg32Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg32Email}}\",\n  \"password\": \"{{cg32Password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Free (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/entitlements"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Private entitlement contract\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data).to.have.all.keys(\"isPremium\", \"plan\", \"currentPeriodEndUtc\", \"cancelAtPeriodEnd\");",
+                  "  pm.expect(data.isPremium).to.equal(false);",
+                  "  pm.expect(data.plan).to.equal(\"Free\");",
+                  "  pm.expect(data.cancelAtPeriodEnd).to.equal(false);",
+                  "  pm.expect(data.currentPeriodEndUtc).to.equal(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Direct Premium request (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ignore client overrides (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/entitlements?userId=another-user&isPremium=true&status=active"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Private entitlement contract\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data).to.have.all.keys(\"isPremium\", \"plan\", \"currentPeriodEndUtc\", \"cancelAtPeriodEnd\");",
+                  "  pm.expect(data.isPremium).to.equal(false);",
+                  "  pm.expect(data.plan).to.equal(\"Free\");",
+                  "  pm.expect(data.cancelAtPeriodEnd).to.equal(false);",
+                  "  pm.expect(data.currentPeriodEndUtc).to.equal(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Direct Premium request with overrides (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check?userId=another-user&isPremium=true&status=active"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 | New account - open data.checkoutUrl, finish sandbox payment and wait for webhook",
+      "item": [
+        {
+          "name": "Refresh antiforgery token (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/antiforgery"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"cg32Token\", pm.response.json().data.requestToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create or resume Checkout (200) - open data.checkoutUrl to pay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg32Token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/billing/checkout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Hosted Checkout\", () => pm.expect(pm.response.json().data.checkoutUrl).to.match(/^https:\\/\\/checkout\\.stripe\\.com\\//));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 | After successful payment and webhook",
+      "item": [
+        {
+          "name": "Premium (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/entitlements"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Private entitlement contract\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data).to.have.all.keys(\"isPremium\", \"plan\", \"currentPeriodEndUtc\", \"cancelAtPeriodEnd\");",
+                  "  pm.expect(data.isPremium, 'This account is Free. Complete sandbox Checkout from folder 2 and wait for webhook delivery, or sign in with the paid account.').to.equal(true);",
+                  "  pm.expect(data.plan).to.equal(\"Premium\");",
+                  "  pm.expect(data.cancelAtPeriodEnd).to.equal(false);",
+                  "  pm.expect(Date.parse(data.currentPeriodEndUtc)).to.be.above(Date.now());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Direct Premium request (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test(\"Access granted\", () => pm.expect(pm.response.json().data.allowed).to.equal(true));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 | After scheduling cancellation and webhook",
+      "item": [
+        {
+          "name": "Scheduled cancellation (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/entitlements"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Private entitlement contract\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data).to.have.all.keys(\"isPremium\", \"plan\", \"currentPeriodEndUtc\", \"cancelAtPeriodEnd\");",
+                  "  pm.expect(data.isPremium, 'Scheduled cancellation requires an active subscription on the signed-in account.').to.equal(true);",
+                  "  pm.expect(data.plan).to.equal(\"Premium\");",
+                  "  pm.expect(data.cancelAtPeriodEnd).to.equal(true);",
+                  "  pm.expect(Date.parse(data.currentPeriodEndUtc)).to.be.above(Date.now());",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Direct Premium request (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test(\"Access granted\", () => pm.expect(pm.response.json().data.allowed).to.equal(true));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 | After immediate cancellation or payment failure and webhook",
+      "item": [
+        {
+          "name": "Free (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/entitlements"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Private entitlement contract\", () => {",
+                  "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data).to.have.all.keys(\"isPremium\", \"plan\", \"currentPeriodEndUtc\", \"cancelAtPeriodEnd\");",
+                  "  pm.expect(data.isPremium).to.equal(false);",
+                  "  pm.expect(data.plan).to.equal(\"Free\");",
+                  "  pm.expect(data.cancelAtPeriodEnd).to.equal(false);",
+                  "  pm.expect(data.currentPeriodEndUtc).to.equal(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Direct Premium request (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 | Optional login with existing account - start signed out",
+      "item": [
+        {
+          "name": "Refresh antiforgery token (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/antiforgery"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"cg32Token\", pm.response.json().data.requestToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg32Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg32Email}}\",\n  \"password\": \"{{cg32Password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 | Sign out",
+      "item": [
+        {
+          "name": "Refresh antiforgery token (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/antiforgery"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"cg32Token\", pm.response.json().data.requestToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg32Token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "[\"cg32Token\", \"cg32Email\", \"cg32Password\"].forEach(key => pm.collectionVariables.unset(key));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Guest again (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/billing/premium-check"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "if (pm.execution && typeof pm.execution.setNextRequest === 'function') pm.execution.setNextRequest(null);",
+                  "else if (typeof postman !== 'undefined' && typeof postman.setNextRequest === 'function') postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

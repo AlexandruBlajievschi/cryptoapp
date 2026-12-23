@@ -4,6 +4,8 @@ using backend.Infrastructure.ExternalApis.Stripe;
 using backend.ExceptionHandling;
 using backend.Features.Auth;
 using backend.Features.Billing;
+using backend.Features.Billing.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using backend.Features.Auth.Entities;
 using backend.Features.Auth.Register;
@@ -40,6 +42,9 @@ builder.Services.AddSingleton<StripeSubscriptionClient>();
 builder.Services.AddSingleton<StripeWebhookVerifier>();
 builder.Services.AddSingleton<IStripeCheckoutClient, StripeCheckoutClient>();
 builder.Services.AddScoped<BillingService>();
+builder.Services.AddScoped<IAuthorizationHandler, PremiumAuthorizationHandler>();
+builder.Services.AddAuthorizationBuilder().AddPolicy(PremiumRequirement.Policy, policy =>
+    policy.RequireAuthenticatedUser().AddRequirements(new PremiumRequirement()));
 builder.Services.AddControllersWithViews(); // Includes MVC antiforgery filters.
 builder.Services.AddAntiforgery();
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
@@ -120,6 +125,9 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.MapGet("/api/billing/premium-check", () => TypedResults.Ok(new { data = new { allowed = true } }))
+        .RequireAuthorization(PremiumRequirement.Policy)
+        .WithTags("Billing");
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint("/openapi/v1.json", "v1");

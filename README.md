@@ -209,4 +209,36 @@ FROM "ProcessedStripeEvents" ORDER BY "ProcessedAtUtc" DESC LIMIT 20;
    the sandbox purchase and verify the same user now has both the old
    canceled row and a new active row with a different Stripe subscription ID.
 6. Restart the API and repeat both queries. The records should persist.
-   Premium authorization is tracked separately in CG-032.
+
+## Premium entitlements (CG-032)
+
+Import [PremiumEntitlements.postman_collection.json](docs/api/PremiumEntitlements.postman_collection.json)
+in Postman. Start the updated Development API at `http://localhost:5123` and
+use a fresh localhost cookie jar with cookies enabled. Send requests in order
+or run **one folder at a time** with cookie persistence enabled. Each folder
+stops the runner. GET requests have no body. The collection handles antiforgery
+tokens for POST requests.
+
+1. Run folder 1. Both guest GETs return 401. The folder creates a disposable
+   local account and signs in. Expect Free (200) and a denied Premium check
+   (403), even with a forged user ID and Premium flag.
+2. With the [sandbox listener](#stripe-webhooks-cg-031) running, send folder 2.
+   A 200 here only creates or resumes a session. Open `data.checkoutUrl` from
+   the response Body privately in a browser and complete sandbox Checkout.
+   The subscription belongs to the account that requested the URL in Postman.
+   Until payment and synchronization, expect Free (200) and a 403 Premium check.
+   Wait for webhook delivery (200) before each subsequent check.
+3. Run folder 3 with the same cookie. Expect Premium and a successful check (200).
+4. Schedule cancellation at period end in Stripe sandbox. Run folder 4.
+   Expect `cancelAtPeriodEnd: true` and continued access.
+5. Cancel immediately and run folder 5. Expect Free and 403. Repeat folders
+   2 and 3 to verify repurchase. Folder 5 also checks a confirmed past-due state.
+6. To start with an existing local subscriber instead, use folder 6 while
+   signed out with private local environment values for `cg32Email` and
+   `cg32Password`. Run folder 3 or 4 as appropriate. Clear those overrides
+   before using folder 1.
+7. Folder 7 signs out and clears generated collection variables. The local
+   account remains. Keep cookies, credentials and Checkout URLs private.
+
+See the [access rules](backend/README.md#premium-entitlements-cg-032) for
+status and expiry behavior.

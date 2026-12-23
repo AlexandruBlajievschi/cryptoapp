@@ -782,3 +782,36 @@ bounded lookup and save. This prevents concurrent deliveries from committing
 stale snapshots. Subscription state and the unique event ID commit together.
 Successful deliveries and duplicates return an empty 200. No entitlement
 is granted here. See [manual checks](../README.md#stripe-webhooks-cg-031).
+
+### Premium entitlements (CG-032)
+
+`GET /api/billing/entitlements` takes no body or parameters. Use the Identity
+cookie. Guests receive 401. Signed-in users receive 200 with `Cache-Control:
+no-store`. The server ignores query overrides and uses only the signed-in ID.
+
+```json
+{"data":{"isPremium":false,"plan":"Free","currentPeriodEndUtc":null,"cancelAtPeriodEnd":false}}
+```
+
+`BillingService.GetEntitlementsAsync` reads local webhook-synchronized subscriptions on each
+request. Only the configured Premium price qualifies. Among qualifying rows,
+the latest end wins, preferring renewal over scheduled cancellation on ties.
+Premium responses use `isPremium: true`, plan `Premium`, the UTC end and the
+stored cancellation flag. No Stripe request or renewed login is needed.
+
+| Stored state | Access |
+| --- | --- |
+| Active with a future period end, including scheduled cancellation | Premium until that instant |
+| Missing, null end, expired or exactly at the end | Free |
+| Canceled, trialing, past_due, unpaid, incomplete, incomplete_expired, paused or unknown | Free |
+
+There is no grace period. A delayed renewal can temporarily return Free
+until the verified update arrives. Payment failure follows synchronized
+subscription status. Checkout redirects alone grant nothing.
+
+Apply `[Authorize(Policy = PremiumRequirement.Policy)]` to Premium-only actions
+and retain owner filtering. Use the same service for mixed-plan limits.
+The Development-only `GET /api/billing/premium-check` uses that policy and
+returns 401 for guests, 403 for Free or 200 for Premium. It accepts no body.
+Try [Postman](../README.md#premium-entitlements-cg-032) or Swagger with the
+same signed-in cookie.
