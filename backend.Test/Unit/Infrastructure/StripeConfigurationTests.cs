@@ -63,6 +63,8 @@ public class StripeConfigurationTests
     [InlineData("SecretKey", "pk_test_fake")]
     [InlineData("SecretKey", "sk_test_")]
     [InlineData("SecretKey", "sk_test_bad key")]
+    [InlineData("FrontendOrigin", "http://example.test")]
+    [InlineData("FrontendOrigin", "https://example.test/path")]
     [InlineData("ProductId", "price_wrong")]
     [InlineData("PriceId", "prod_wrong")]
     [InlineData("SecretKey", "")]

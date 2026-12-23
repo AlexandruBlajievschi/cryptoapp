@@ -548,6 +548,12 @@ fields blank bypassed validation. Startup now requires all three settings.
 - AC: User is redirected to Stripe hosted Checkout; no credit card data touches our API.
 - AC: Request does not allow arbitrary user IDs, price IDs or amounts; repeated creation attempts are handled deliberately.
 
+**Done, 23 December 2026.** The developer confirmed the [manual Checkout checks](../README.md#hosted-premium-checkout-cg-030),
+including cancellation, repeat attempts, input rejection and successful sandbox
+payment. The active USD 4.99 monthly subscription had the correct userId metadata.
+The return URL grants no Premium access. Session reuse is process-local.
+All 273 backend and 140 frontend tests passed. Both builds, lint and type checks passed.
+
 **CG-031 — Verify and persist Stripe subscription webhooks (M, L)**
 - AC: Backend verifies webhook signature against raw request body and returns 4xx for invalid signatures.
 - AC: Handles `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` and relevant initial events.

@@ -3,6 +3,8 @@ using backend.Infrastructure.Configuration;
 using backend.Infrastructure.ExternalApis.Stripe;
 using backend.ExceptionHandling;
 using backend.Features.Auth;
+using backend.Features.Billing;
+using Microsoft.Extensions.Options;
 using backend.Features.Auth.Entities;
 using backend.Features.Auth.Register;
 using backend.Features.Learning;
@@ -30,6 +32,10 @@ if (builder.Environment.IsDevelopment())
 // Add services to the container.
 builder.Services.AddOpenApi();
 builder.Services.AddStripeOptions();
+builder.Services.AddSingleton(sp => new Stripe.Checkout.SessionService(
+    new Stripe.StripeClient(sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey)));
+builder.Services.AddSingleton<IStripeCheckoutClient, StripeCheckoutClient>();
+builder.Services.AddSingleton<BillingService>();
 builder.Services.AddControllersWithViews(); // Includes MVC antiforgery filters.
 builder.Services.AddAntiforgery();
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>

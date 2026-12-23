@@ -731,3 +731,28 @@ No secrets are required for the keyless market endpoint.
 Local database credentials live in the ignored root `.env`, shared by Compose
 and the backend in Development. Never commit actual credentials. Outside
 Development, supply credentials through environment configuration.
+
+### Hosted Checkout (CG-030)
+
+`POST /api/billing/checkout` uses the Identity cookie and a current antiforgery
+header. Send no body or query parameters. The API derives the user from claims
+and uses the configured recurring Price with quantity one. Stripe.net 53.3.0
+uses its bundled API version for Checkout Session creation and retrieval.
+Success returns 200 with `data.checkoutUrl`. The client navigates to Stripe.
+The server sets both return URLs from `Stripe__FrontendOrigin` (default
+`http://localhost:5173`). Only HTTPS or loopback HTTP origins are accepted.
+
+The single-process service serializes requests per account using a bounded
+set of locks. It saves a creation key for 15 minutes before calling Stripe,
+so retries after a lost response reuse that key. It caches the returned
+session ID for 24 hours and retrieves its status on repeat requests.
+Open sessions are reused, expired ones replaced and completed ones return
+409. Restart, eviction or another API instance bypasses this protection.
+Durable subscription state and entitlement checks remain future work.
+
+Guests receive 401. Missing antiforgery headers or submitted input return
+400. Invalid provider responses and configuration errors from Stripe map to
+502. Rate limits, timeouts and provider outages map to 503. Each SDK operation
+has a six-second cancellation budget. Tests replace the SDK transport and use
+a disposable PostgreSQL database. See [API examples](../docs/api/Billing.http)
+and [manual sandbox checks](../README.md#hosted-premium-checkout-cg-030).

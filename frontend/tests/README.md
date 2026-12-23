@@ -93,7 +93,7 @@ The final coverage review added successful coin refresh, switching coins while t
 | Watchlist | Guest prompts, account changes, saving and removal, capacity conflicts, quote fallback and retries in `components/watchlist.test.tsx`. Sign-in through removal at both widths in `../e2e/watchlist.spec.ts`. |
 | Portfolio | Account changes, closed trades, quote outages and retries in components/portfolio.test.tsx. Desktop and mobile returns, readability and paging in ../e2e/portfolio.spec.ts. |
 | Simulated trades | Input recovery, repeated submissions and account switches in `components/trading.test.tsx`. Purchase through full sale at both widths in `../e2e/trading.spec.ts`. |
-| Premium placeholder | Navigation coverage |
+| Premium Checkout | Guest access, return messages, pending state, protected POST and redirect validation in `components/premium.test.tsx`. |
 
 The old `tests/marketView.test.mjs` has been replaced by the readable Vitest search/sort file above. The former Node TypeScript-stripping command is no longer needed. Test files have their own TypeScript configuration, so Node/test globals do not enter the application configuration.
 

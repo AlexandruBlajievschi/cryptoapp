@@ -1,0 +1,59 @@
+@backend_HostAddress = http://localhost:5123
+# Disposable local example only. Change the email for a new registration.
+@email = checkout@example.test
+@password = LocalExample42!
+
+### 1. Before login, expect 401. Use a fresh cookie jar and keep it throughout.
+POST {{backend_HostAddress}}/api/billing/checkout
+
+### 2. Keep the cookie jar enabled for all requests.
+# @name guestToken
+GET {{backend_HostAddress}}/api/auth/antiforgery
+
+### 3. Create the account (201). Repeat for duplicate email (400).
+POST {{backend_HostAddress}}/api/auth/register
+Content-Type: application/json
+RequestVerificationToken: {{guestToken.response.body.$.data.requestToken}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 4. Session login (204). Inspect Set-Cookie. No Expires attribute.
+POST {{backend_HostAddress}}/api/auth/login
+Content-Type: application/json
+RequestVerificationToken: {{guestToken.response.body.$.data.requestToken}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+
+### 5. Fetch a fresh token after login. GET requests have no body.
+# @name billingToken
+GET {{backend_HostAddress}}/api/auth/antiforgery
+
+### 6. Missing token returns 400.
+POST {{backend_HostAddress}}/api/billing/checkout
+
+### 7. Any submitted body returns 400.
+POST {{backend_HostAddress}}/api/billing/checkout
+RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
+Content-Type: application/json
+
+{
+  "userId": "another-account",
+  "priceId": "price_other",
+  "amount": 1
+}
+
+### 8. Query parameters return 400.
+POST {{backend_HostAddress}}/api/billing/checkout?amount=1
+RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
+
+### 9. Creates a sandbox session. No body. Expect 200 with data.checkoutUrl.
+# Repeat while open for the same URL. Expect 409 after completion while cached.
+POST {{backend_HostAddress}}/api/billing/checkout
+RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}

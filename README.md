@@ -132,3 +132,31 @@ Start the development server:
 ```bash
 npm run dev
 ```
+
+## Hosted Premium Checkout (CG-030)
+
+Run `make up` with the sandbox settings above. The default return origin is
+`http://localhost:5173`. If Vite uses another port, set `Stripe__FrontendOrigin`
+in the root `.env` to that exact origin without a trailing slash and restart
+the backend. Keep the Premium page's USD 4.99 monthly copy aligned with the sandbox Price.
+
+1. Open [/premium](http://localhost:5173/premium) as a guest. Sign in, then open
+   DevTools Network and enable Preserve log.
+2. Click **Upgrade to Premium**. Check for an empty POST to
+   `/api/billing/checkout` returning 200 and a top-level navigation to
+   `checkout.stripe.com`. Verify the sandbox product and USD 4.99 monthly price.
+3. Use Stripe's back link to cancel. Expect `/premium?checkout=cancel`.
+   Retry and compare session IDs in the two Checkout URLs. The open session
+   should be reused. A different signed-in account should get a different ID.
+4. In sandbox only, complete Checkout with Stripe's
+   [test Visa](https://docs.stripe.com/testing) `4242 4242 4242 4242`,
+   any future expiry and any three-digit CVC. Use fictional contact details.
+   Expect `/premium?checkout=success`. Verify the subscription in the sandbox
+   dashboard and compare its userId metadata to the id from `GET /api/me`.
+   Card details should only go to Stripe. Keep session URLs private.
+5. The return URL grants no access. While the completed session is cached,
+   another click should return 409. Verified webhooks and entitlements are
+   separate tickets. Avoid completing multiple sandbox subscriptions for one account.
+
+See [Billing.http](docs/api/Billing.http) for API checks and
+[the backend guide](backend/README.md#hosted-checkout-cg-030) for retry behavior.
