@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using backend.Features.Billing.Entities;
+using backend.Infrastructure.Persistence;
 using backend.Test.TestDoubles;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Stripe;
 using Stripe.Checkout;
@@ -15,8 +18,12 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
     private readonly StripeHandler _stripe = new();
 
     private Task<ApiWebApplicationFactory> Factory() => database.CreateFactoryAsync(services =>
-        services.AddSingleton(_ => new SessionService(new StripeClient("sk_test_fake",
-            httpClient: new SystemNetHttpClient(new HttpClient(_stripe), maxNetworkRetries: 0)))));
+    {
+        var client = new StripeClient("sk_test_fake",
+            httpClient: new SystemNetHttpClient(new HttpClient(_stripe), maxNetworkRetries: 0));
+        services.AddSingleton(new SessionService(client));
+        services.AddSingleton(new SubscriptionService(client));
+    });
 
     private static async Task Token(HttpClient client)
     {
@@ -27,11 +34,12 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         client.DefaultRequestHeaders.Add(header, data.GetProperty("requestToken").GetString());
     }
 
-    private static async Task<string> Login(HttpClient client)
+    private static async Task<string> Login(HttpClient client, string? email = null, bool register = true)
     {
         await Token(client);
-        var account = new { email = $"{Guid.NewGuid():N}@example.test", password = $"A!8z{Guid.NewGuid():N}" };
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/auth/register", account)).StatusCode);
+        var account = new { email = email ?? $"{Guid.NewGuid():N}@example.test", password = "LocalTest!123456" };
+        if (register)
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/auth/register", account)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/login", account)).StatusCode);
         await Token(client);
         var me = await client.GetFromJsonAsync<JsonElement>("/api/me");
@@ -119,11 +127,108 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.Single(_stripe.Keys.Distinct());
     }
 
+    [Fact]
+    public async Task CancellationWebhookAllowsImmediateRepurchaseAndPreservesHistory()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        var user = await Login(client);
+        var first = await Checkout(client);
+        _stripe.Status = "complete";
+        await DeliverSubscription(client, "created");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        _stripe.CancelAtPeriodEnd = true;
+        await DeliverSubscription(client, "updated");
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        _stripe.CancelAtPeriodEnd = false;
+        _stripe.SubscriptionStatus = "canceled";
+        await DeliverSubscription(client, "deleted");
+
+        Assert.NotEqual(first, await Checkout(client));
+        Assert.Equal(2, _stripe.Keys.Distinct().Count());
+        _stripe.SubscriptionId = "sub_new";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        _stripe.SubscriptionStatus = "active";
+        await DeliverSubscription(client, "created");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rows = await db.BillingSubscriptions.Where(s => s.UserId == user).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, s => s.StripeSubscriptionId == "sub_original" && s.Status == "canceled");
+        Assert.Contains(rows, s => s.StripeSubscriptionId == "sub_new" && s.Status == "active");
+    }
+
+    [Fact]
+    public async Task FreshApiReusesOpenSessionAndBlocksCompletionBeforeAndAfterWebhook()
+    {
+        await using var factory = await Factory();
+        using var first = ApiWebApplicationFactory.CreateApiClient(factory);
+        const string email = "restart@example.test";
+        await Login(first, email);
+        var url = await Checkout(first);
+
+        await using var restarted = factory.WithWebHostBuilder(_ => { });
+        using var client = ApiWebApplicationFactory.CreateApiClient(restarted);
+        await Login(client, email, register: false);
+        Assert.Equal(url, await Checkout(client));
+        _stripe.Status = "complete";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        await DeliverSubscription(client, "created");
+        _stripe.Failure = 503; // An active subscription should block even if Checkout lookup is unavailable.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        Assert.Single(_stripe.Keys);
+    }
+
+    [Theory]
+    [InlineData("active")]
+    [InlineData("past_due")]
+    [InlineData("trialing")]
+    [InlineData("unpaid")]
+    [InlineData("incomplete")]
+    [InlineData("paused")]
+    public async Task ExistingSubscriptionBlocksEvenWithNewerCanceledHistoryAndNoAttempt(string status)
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        var user = await Login(client);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var existing = Subscription(user, "sub_current", status);
+        db.BillingSubscriptions.AddRange(existing, Subscription(user, "sub_old", "canceled"));
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        Assert.Empty(_stripe.Keys);
+        existing.Status = "incomplete_expired";
+        await db.SaveChangesAsync();
+        await Checkout(client);
+        Assert.Single(_stripe.Keys);
+    }
+
+    private static BillingSubscription Subscription(string user, string id, string status) => new()
+    {
+        UserId = user, StripeSubscriptionId = id, StripeCustomerId = "cus_1", StripePriceId = "price_fake",
+        Status = status, CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow
+    };
+
+    private async Task DeliverSubscription(HttpClient client, string action)
+    {
+        var body = StripeWebhook.Body($"customer.subscription.{action}", new { id = _stripe.SubscriptionId });
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/billing/webhook")
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("Stripe-Signature", StripeWebhook.Sign(body));
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
+    }
+
     private sealed class StripeHandler : HttpMessageHandler
     {
         public List<string> Keys { get; } = [];
         public string Body = "";
         public string Status = "open";
+        public string SubscriptionId = "sub_original";
+        public string SubscriptionStatus = "active";
+        public bool CancelAtPeriodEnd;
         public int? Failure;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -141,6 +246,18 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
                     Content = JsonContent.Create(new { error = new { message = "private" } })
                 };
 
+            if (request.RequestUri!.AbsolutePath == $"/v1/subscriptions/{SubscriptionId}")
+                return new(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        id = SubscriptionId, customer = "cus_1", status = SubscriptionStatus,
+                        cancel_at_period_end = CancelAtPeriodEnd,
+                        metadata = new { userId = QueryHelpers.ParseQuery(Body)["client_reference_id"].ToString() },
+                        items = new { data = new[] { new { current_period_end = 1900000000,
+                            price = new { id = "price_fake", product = "prod_fake" } } } }
+                    })
+                };
             var id = create ? $"cs_test_{Keys.Count}" : request.RequestUri!.Segments.Last();
             var status = create ? "open" : Status;
             return new(HttpStatusCode.OK)
@@ -148,6 +265,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
                 Content = JsonContent.Create(new
                 {
                     id, @object = "checkout.session", status, mode = "subscription",
+                    subscription = status == "complete" ? SubscriptionId : null,
                     client_reference_id = QueryHelpers.ParseQuery(Body)["client_reference_id"].ToString(),
                     url = status == "open" ? "https://checkout.stripe.com/c/pay/" + id : null
                 })

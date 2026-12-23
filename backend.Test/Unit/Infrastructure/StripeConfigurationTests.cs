@@ -16,6 +16,7 @@ public class StripeConfigurationTests
         try
         {
             File.WriteAllText(Path.Combine(root.FullName, ".env"),
+                "Stripe__WebhookSecret=whsec_fake\n" +
                 "Stripe__SecretKey=sk_test_fake\nStripe__ProductId=prod_demo\n" +
                 "Stripe__PriceId=price_file\nUnrelated__Value=ignored\n");
             var builder = CreateBuilder();
@@ -56,9 +57,12 @@ public class StripeConfigurationTests
         Assert.Contains("Stripe:SecretKey", error.Message);
         Assert.Contains("Stripe:ProductId", error.Message);
         Assert.Contains("Stripe:PriceId", error.Message);
+        Assert.Contains("Stripe:WebhookSecret", error.Message);
     }
 
     [Theory]
+    [InlineData("WebhookSecret", "sk_test_wrong")]
+    [InlineData("WebhookSecret", "")]
     [InlineData("SecretKey", "sk_live_fake")]
     [InlineData("SecretKey", "pk_test_fake")]
     [InlineData("SecretKey", "sk_test_")]
@@ -76,6 +80,7 @@ public class StripeConfigurationTests
         builder.Configuration["Stripe:SecretKey"] = "sk_test_fake";
         builder.Configuration["Stripe:ProductId"] = "prod_demo";
         builder.Configuration["Stripe:PriceId"] = "price_demo";
+        builder.Configuration["Stripe:WebhookSecret"] = "whsec_fake";
         builder.Configuration[$"Stripe:{field}"] = invalid;
         using var host = builder.Build();
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());

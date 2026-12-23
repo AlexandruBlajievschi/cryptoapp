@@ -1,4 +1,5 @@
 using backend.Features.Auth.Entities;
+using backend.Features.Billing.Entities;
 using backend.Features.Learning.Entities;
 using backend.Features.Portfolio.Entities;
 using backend.Features.Watchlists.Entities;
@@ -13,6 +14,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
     {
     }
 
+    public DbSet<CheckoutAttempt> CheckoutAttempts => Set<CheckoutAttempt>();
+    public DbSet<BillingSubscription> BillingSubscriptions => Set<BillingSubscription>();
+    public DbSet<ProcessedStripeEvent> ProcessedStripeEvents => Set<ProcessedStripeEvent>();
     public DbSet<VirtualPortfolio> VirtualPortfolios => Set<VirtualPortfolio>();
     public DbSet<VirtualTransaction> VirtualTransactions => Set<VirtualTransaction>();
     public DbSet<Watchlist> Watchlists => Set<Watchlist>();
@@ -32,6 +36,32 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<AppUser>()
             .HasIndex(user => user.NormalizedEmail)
             .IsUnique();
+
+        modelBuilder.Entity<CheckoutAttempt>(entity =>
+        {
+            entity.HasKey(a => a.UserId);
+            entity.HasOne<AppUser>().WithOne().HasForeignKey<CheckoutAttempt>(a => a.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(a => a.SessionId).HasMaxLength(255);
+        });
+
+        modelBuilder.Entity<BillingSubscription>(entity =>
+        {
+            entity.HasOne<AppUser>().WithMany().HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => s.StripeSubscriptionId).IsUnique();
+            entity.Property(s => s.StripeSubscriptionId).HasMaxLength(255);
+            entity.Property(s => s.StripeCustomerId).HasMaxLength(255);
+            entity.Property(s => s.StripePriceId).HasMaxLength(255);
+            entity.Property(s => s.Status).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<ProcessedStripeEvent>(entity =>
+        {
+            entity.HasKey(e => e.EventId);
+            entity.Property(e => e.EventId).HasMaxLength(255);
+            entity.Property(e => e.EventType).HasMaxLength(255);
+        });
 
         modelBuilder.Entity<VirtualPortfolio>(entity =>
         {

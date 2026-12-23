@@ -19,6 +19,15 @@ BUY or SELL, positive quantity and unit price in USD (both `numeric(28,16)`),
 and a UTC instant. Deleting the owner cascades to the portfolio and its history.
 Rolling back this migration removes both portfolio tables and their data.
 
+CG-031 adds `AddBillingSubscriptions`. Each Stripe subscription has one
+account owner. The database enforces unique subscription and event IDs.
+Rolling back drops both billing tables and their delivery history.
+See the [sandbox verification queries](../README.md#stripe-webhooks-cg-031).
+
+`PersistCheckoutAttempts` stores one Checkout attempt per account. Rolling it
+back discards session references and retry keys. It preserves subscriptions
+and processed webhook history.
+
 Run `dotnet test backend.Test --filter FullyQualifiedName~VirtualPortfolioTests`
 with Docker running for isolated PostgreSQL checks. For manual review on a
 migrated local database, open psql as described below and inspect both tables.

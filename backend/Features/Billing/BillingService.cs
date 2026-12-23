@@ -1,42 +1,115 @@
+using backend.Features.Billing.Entities;
 using backend.Infrastructure.ExternalApis.Stripe;
-using Microsoft.Extensions.Caching.Memory;
+using backend.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace backend.Features.Billing;
 
-public class BillingService(IStripeCheckoutClient stripe, IMemoryCache cache)
+public class BillingService(IStripeCheckoutClient stripe, AppDbContext db,
+    StripeWebhookVerifier verifier, StripeSubscriptionClient subscriptions, IOptions<StripeOptions> options,
+    TimeProvider clock, ILogger<BillingService> logger)
 {
-    // Bounded lock count even if many different accounts initiate checkout.
-    private readonly SemaphoreSlim[] _locks = Enumerable.Range(0, 128)
-        .Select(_ => new SemaphoreSlim(1, 1)).ToArray();
-
-    private record Attempt(string Key, string? SessionId = null);
-
-    // A null URL means Stripe already completed the previous checkout.
+    // A null URL means another subscription or an unconfirmed Checkout blocks purchase.
     public async Task<string?> StartCheckoutAsync(string userId, CancellationToken ct)
     {
-        var gate = _locks[(uint)userId.GetHashCode() % _locks.Length];
-        await gate.WaitAsync(ct);
-        try
+        // Re-read under the same per-account lock after committing a new retry key.
+        // Another API instance can finish the request between the two transactions.
+        while (true)
         {
-            var cacheKey = (typeof(Attempt), userId);
-            cache.TryGetValue<Attempt>(cacheKey, out var attempt);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({userId}, 1))", ct);
+            var subscriptionsForUser = db.BillingSubscriptions.Where(s => s.UserId == userId);
+            if (await subscriptionsForUser.AnyAsync(s =>
+                s.Status != "canceled" && s.Status != "incomplete_expired", ct))
+                return null;
+
+            var attempt = await db.CheckoutAttempts.SingleOrDefaultAsync(a => a.UserId == userId, ct);
+            var now = clock.GetUtcNow();
             if (attempt?.SessionId is { } id)
             {
                 var current = await stripe.GetAsync(id, userId, ct);
-                if (current.Status == "complete") return null;
                 if (current.Status == "open") return current.Url;
-                attempt = null; // Only expired sessions can be replaced.
+
+                // A previous cancellation cannot release a newer Checkout awaiting its webhook.
+                if (current.Status == "complete" && (current.SubscriptionId is null ||
+                    !await subscriptionsForUser.AnyAsync(s => s.StripeSubscriptionId == current.SubscriptionId &&
+                        (s.Status == "canceled" || s.Status == "incomplete_expired"), ct)))
+                    return null;
+            }
+            else if (attempt != null && attempt.StartedAtUtc > now.AddMinutes(-15))
+            {
+                var created = await stripe.CreateAsync(userId, attempt.IdempotencyKey.ToString("N"), ct);
+                attempt.SessionId = created.Id;
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return created.Url;
             }
 
-            // Save the key before sending so a timeout can be retried safely.
-            attempt ??= cache.Set(cacheKey, new Attempt(Guid.NewGuid().ToString("N")), TimeSpan.FromMinutes(15));
-            var created = await stripe.CreateAsync(userId, attempt.Key, ct);
-            cache.Set(cacheKey, attempt with { SessionId = created.Id }, TimeSpan.FromHours(24));
-            return created.Url;
+            // Reserve a fresh key before the Stripe POST so a lost response can be retried.
+            if (attempt is null)
+            {
+                attempt = new CheckoutAttempt { UserId = userId };
+                db.CheckoutAttempts.Add(attempt);
+            }
+            attempt.SessionId = null;
+            attempt.IdempotencyKey = Guid.NewGuid();
+            attempt.StartedAtUtc = now;
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            db.Entry(attempt).State = EntityState.Detached;
         }
-        finally
+    }
+
+    public async Task ProcessWebhookAsync(string body, string signature, CancellationToken ct)
+    {
+        var notification = verifier.Verify(body, signature);
+        if (notification is null) return;
+
+        var id = notification.SubscriptionId;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Serialize the lookup and write across API instances, including the first insert.
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({id}, 0))", ct);
+        if (await db.ProcessedStripeEvents.AnyAsync(e => e.EventId == notification.Id, ct)) return;
+
+        var current = await subscriptions.GetAsync(id, ct);
+        var existing = await db.BillingSubscriptions.SingleOrDefaultAsync(s => s.StripeSubscriptionId == id, ct);
+        if (current.PriceId != options.Value.PriceId || current.ProductId != options.Value.ProductId ||
+            string.IsNullOrWhiteSpace(current.UserId) ||
+            (existing != null && (existing.UserId != current.UserId || existing.StripeCustomerId != current.CustomerId)) ||
+            !await db.Users.AnyAsync(u => u.Id == current.UserId, ct))
         {
-            gate.Release();
+            logger.LogWarning("Stripe subscription failed plan or account validation");
+            throw new InvalidWebhookException();
         }
+
+        var now = clock.GetUtcNow();
+        if (existing is null)
+        {
+            existing = new BillingSubscription
+            {
+                UserId = current.UserId,
+                StripeSubscriptionId = id,
+                StripeCustomerId = current.CustomerId,
+                StripePriceId = current.PriceId,
+                Status = current.Status,
+                CreatedAtUtc = now
+            };
+            db.BillingSubscriptions.Add(existing);
+        }
+        existing.Status = current.Status;
+        existing.StripePriceId = current.PriceId;
+        existing.CancelAtPeriodEnd = current.CancelAtPeriodEnd;
+        existing.CurrentPeriodEndUtc = current.PeriodEnd;
+        existing.UpdatedAtUtc = now;
+        db.ProcessedStripeEvents.Add(new ProcessedStripeEvent
+        {
+            EventId = notification.Id,
+            EventType = notification.Type,
+            ProcessedAtUtc = now
+        });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 }

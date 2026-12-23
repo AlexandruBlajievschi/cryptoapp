@@ -70,7 +70,7 @@ function CheckoutButton() {
       {checkout.isError && (
         <Alert color="red">
           {status === 409
-            ? 'Checkout already completed. Premium access is not active yet.'
+            ? 'You already have a subscription or a payment is being confirmed. If you just canceled, try again shortly.'
             : status === 401
               ? 'Your session expired. Sign in again to continue.'
               : 'Unable to open Checkout. Please try again later.'}
@@ -80,7 +80,6 @@ function CheckoutButton() {
         size="md"
         color="blue.9"
         loading={checkout.isPending}
-        disabled={status === 409}
         rightSection={<IconExternalLink size={18} aria-hidden />}
         onClick={() =>
           checkout.mutate(undefined, {

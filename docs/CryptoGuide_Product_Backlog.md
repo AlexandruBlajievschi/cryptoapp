@@ -559,6 +559,15 @@ All 273 backend and 140 frontend tests passed. Both builds, lint and type checks
 - AC: Handles `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` and relevant initial events.
 - AC: Subscription state is saved against correct user; Checkout redirect alone never unlocks Premium.
 
+**Done, 23 December 2026.** The developer confirmed the
+[sandbox webhook and repurchase checks](../README.md#stripe-webhooks-cg-031).
+The original Checkout cache blocked repurchase after cancellation because
+the session stayed complete. PostgreSQL now tracks the latest attempt and
+the subscription history across restarts. A confirmed cancellation allows
+repurchase without a restart. All 290 backend and 141 frontend tests passed,
+including regression coverage for delayed and duplicate events. Both builds,
+frontend type checks and lint passed.
+
 **CG-032 — Create server-side Premium entitlements (M, M)**
 - AC: Server decides from trusted subscription state whether user is Premium and exposes an entitlement endpoint.
 - AC: Premium-only endpoints are denied to guests and Free users, even if React requests them directly.

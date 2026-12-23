@@ -54,6 +54,19 @@ POST {{backend_HostAddress}}/api/billing/checkout?amount=1
 RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
 
 ### 9. Creates a sandbox session. No body. Expect 200 with data.checkoutUrl.
-# Repeat while open for the same URL. Expect 409 after completion while cached.
+# Repeat while open for the same URL. Expect 409 after completion, even across restarts.
+# Repeat after confirmed immediate cancellation for a new URL if no other subscription blocks it.
 POST {{backend_HostAddress}}/api/billing/checkout
 RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
+
+### 10. Unsigned webhook. Expect 400 and no billing changes. No login or antiforgery needed.
+# For a valid signed delivery follow the Stripe webhooks section in the root README.
+POST {{backend_HostAddress}}/api/billing/webhook
+Content-Type: application/json
+
+{
+  "id": "evt_fake",
+  "type": "customer.subscription.created",
+  "livemode": false,
+  "data": { "object": { "id": "sub_fake" } }
+}

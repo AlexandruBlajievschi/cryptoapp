@@ -60,6 +60,25 @@ describe('Premium checkout', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(checkoutUrl))
   })
 
+  it('lets the user retry after a subscription conflict clears', async () => {
+    const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_new'
+    const post = signedIn(
+      Promise.resolve(jsonResponse({ data: { checkoutUrl } })),
+    )
+    post.mockResolvedValueOnce(jsonResponse({}, 409))
+    const { user } = await renderPage('/premium')
+    const button = await screen.findByRole('button', {
+      name: 'Upgrade to Premium',
+    })
+    await user.click(button)
+    expect(await screen.findByText(/already have a subscription/)).toBeVisible()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    await user.click(button)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(checkoutUrl))
+    expect(post).toHaveBeenCalledTimes(2)
+  })
+
   it('rejects an unexpected checkout destination and allows retry', async () => {
     signedIn(
       Promise.resolve(

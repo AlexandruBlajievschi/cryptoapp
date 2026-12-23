@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text;
 using backend.Controllers;
 using backend.Features.Billing.Contracts;
 using backend.Infrastructure.ExternalApis.Stripe;
@@ -13,6 +14,30 @@ namespace backend.Features.Billing;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class BillingController(BillingService billing) : BaseApiController
 {
+    [HttpPost("webhook")]
+    [AllowAnonymous]
+    [IgnoreAntiforgeryToken]
+    [RequestSizeLimit(1024 * 1024)]
+    public async Task<IActionResult> Webhook(CancellationToken ct)
+    {
+        try
+        {
+            using var reader = new StreamReader(Request.Body, new UTF8Encoding(false, true),
+                detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            var body = await reader.ReadToEndAsync(ct);
+            await billing.ProcessWebhookAsync(body, Request.Headers["Stripe-Signature"].ToString(), ct);
+            return Ok();
+        }
+        catch (Exception ex) when (ex is InvalidWebhookException or DecoderFallbackException)
+        {
+            return Problem(statusCode: 400, title: "Invalid Stripe webhook.");
+        }
+        catch (SubscriptionUnavailableException)
+        {
+            return Problem(statusCode: 503, title: "Could not synchronize Stripe subscription.");
+        }
+    }
+
     [HttpPost("checkout")]
     public async Task<IActionResult> Checkout(CancellationToken ct)
     {
@@ -26,7 +51,7 @@ public class BillingController(BillingService billing) : BaseApiController
         {
             var url = await billing.StartCheckoutAsync(userId, ct);
             if (url is null)
-                return Problem(statusCode: 409, title: "Checkout has already been completed.");
+                return Problem(statusCode: 409, title: "An existing subscription or pending payment prevents another Checkout.");
             return Ok(new { data = new CheckoutDto(url) });
         }
         catch (CheckoutProviderException ex)

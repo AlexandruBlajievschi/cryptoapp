@@ -16,6 +16,7 @@ A cryptocurrency application with a .NET backend and frontend.
 - .NET 11 SDK (11.0.100 or a newer patch in the same feature band)
 - Node.js and npm (for the frontend)
 - Docker Desktop with Docker Compose and Linux containers (for local PostgreSQL)
+- Stripe CLI on PATH, signed in to the [project sandbox](#stripe-sandbox-cg-029)
 - GNU Make (`make` on PATH; on Windows, install it and run from a terminal
   where `make`, `docker` and `dotnet` are available)
 
@@ -32,11 +33,14 @@ make test
 ```
 
 `make up` starts PostgreSQL through Docker Compose, waits for it to be healthy,
-then runs the backend at http://localhost:5123 and the frontend Vite development
-server in parallel. Vite prints its local URL in the terminal. Backend development
-startup applies migrations and seeds learning content. Press Ctrl+C to stop both
-app servers; PostgreSQL keeps running. Use `docker compose down` to stop it while retaining
-the database volume.
+then runs the backend at http://localhost:5123, Vite and the Stripe webhook
+listener in parallel. Vite prints its local URL in the terminal. Backend development
+startup applies migrations and seeds learning content. Press Ctrl+C to stop the
+servers and listener. On Windows, a .NET launcher groups the processes from
+each `make up` in a Windows Job Object. Exiting the launcher also closes
+remaining child processes, including npm and Stripe wrappers. Separately
+started services are unaffected. PostgreSQL keeps running. Use `docker compose down` to
+stop it while retaining the database volume.
 
 `make test` runs `dotnet test` for `backend.Test/backend.Test.csproj`. Docker must
 be running for database integration tests, which create their own temporary
@@ -63,18 +67,25 @@ Replace the angle-bracket placeholders before running. Check both objects have
 `livemode=false` and are active. The price must reference the product, with
 `currency=usd`, `unit_amount=499`, and an interval of one month.
 
-Copy the three empty Stripe entries from `.env.example` into the ignored root
+Copy the four empty Stripe entries from `.env.example` into the ignored root
 `.env` if missing. Fill in `Stripe__ProductId` and `Stripe__PriceId` from the
 catalog and `Stripe__SecretKey` from the sandbox's **Developers → API keys**.
 Use the secret beginning with `sk_test_`. Keep all values out of Git and the
 frontend. Never paste the key into chat, screenshots or shell commands.
 
+For first-time setup, run `make stripe` and copy the displayed signing secret
+to `Stripe__WebhookSecret` in the ignored root `.env`. Stop that listener with
+Ctrl+C before running `make up`. On Windows, Make prefers `stripe.cmd`
+when installed and falls back to `stripe.exe`. Use the same command for
+login. Check for the listener's **Ready!** message before starting Checkout.
+The API and frontend can keep running if the listener exits.
+
 Development loads the file as a fallback. Process environment variables and
 command-line settings take precedence. Restart the backend after changes.
 With PostgreSQL running, use `dotnet run --project backend` to check startup.
 
-- All three Stripe settings are required. If all are empty or absent, startup
-  fails and reports all three missing fields. Tests supply fake settings.
+- All four Stripe settings are required. If all are empty or absent, startup
+  fails and reports all four missing fields. Tests supply fake settings.
 - With both IDs set, an empty key or the dummy value `sk_live_rejected` must
   stop startup with a message naming `Stripe:SecretKey` without printing its value.
 - Restore the sandbox settings and confirm startup succeeds. Startup checks
@@ -154,9 +165,48 @@ the backend. Keep the Premium page's USD 4.99 monthly copy aligned with the sand
    Expect `/premium?checkout=success`. Verify the subscription in the sandbox
    dashboard and compare its userId metadata to the id from `GET /api/me`.
    Card details should only go to Stripe. Keep session URLs private.
-5. The return URL grants no access. While the completed session is cached,
-   another click should return 409. Verified webhooks and entitlements are
-   separate tickets. Avoid completing multiple sandbox subscriptions for one account.
+5. The return URL grants no access. Try upgrading again while the subscription
+   is active. Expect 409, including after restarting the API and signing back in.
+   The same protection applies while a completed Checkout awaits its webhook.
 
 See [Billing.http](docs/api/Billing.http) for API checks and
 [the backend guide](backend/README.md#hosted-checkout-cg-030) for retry behavior.
+
+## Stripe webhooks (CG-031)
+
+`make up` already forwards the six supported sandbox events to
+`http://localhost:5123/api/billing/webhook`. If you start the API separately,
+run `make stripe` in another terminal. Keep just one listener running.
+Check that its `whsec_` value matches `Stripe__WebhookSecret` in the ignored
+root `.env`. Keep terminal output private. Restart the API after changing the
+secret. Development startup applies `AddBillingSubscriptions` by default.
+
+1. Send request 10 from [Billing.http](docs/api/Billing.http). Expect 400.
+   Visit `/premium?checkout=success` directly. Neither action should change
+   the results of the queries below or unlock Premium.
+2. With a fresh app account, complete [sandbox Checkout](#hosted-premium-checkout-cg-030).
+   Watch for 200 responses in the CLI. Use an actual app Checkout so the
+   subscription carries the local account's `userId`.
+3. Run these queries in [psql](docs/Local_PostgreSQL.md). Compare the user
+   with `GET /api/me` (signed-in cookie, no body) and the customer, subscription,
+   price, status and period end with the sandbox dashboard.
+
+```sql
+SELECT "UserId", "StripeCustomerId", "StripeSubscriptionId", "StripePriceId",
+       "Status", "CurrentPeriodEndUtc", "CancelAtPeriodEnd"
+FROM "BillingSubscriptions" ORDER BY "UpdatedAtUtc" DESC LIMIT 10;
+
+SELECT "EventId", "EventType", "ProcessedAtUtc"
+FROM "ProcessedStripeEvents" ORDER BY "ProcessedAtUtc" DESC LIMIT 20;
+```
+
+4. Schedule cancellation at period end for that test subscription. Verify
+   the flag changes while the subscription remains active. Retrying Upgrade
+   should still return 409. Cancel immediately in the sandbox and wait for
+   the deletion webhook to return 200. Expect the same row to become `canceled`.
+5. Without restarting or refreshing, click Upgrade again. If no other
+   subscription is active or pending, expect a new Checkout URL. Complete
+   the sandbox purchase and verify the same user now has both the old
+   canceled row and a new active row with a different Stripe subscription ID.
+6. Restart the API and repeat both queries. The records should persist.
+   Premium authorization is tracked separately in CG-032.

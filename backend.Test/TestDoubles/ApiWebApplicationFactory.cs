@@ -32,6 +32,7 @@ public class ApiWebApplicationFactory : WebApplicationFactory<Program>
                 ["Database:ApplyMigrationsOnStartup"] = "false",
                 // Development hosts must never use a developer's local billing credentials.
                 ["Stripe:SecretKey"] = "sk_test_fake",
+                ["Stripe:WebhookSecret"] = "whsec_fake",
                 ["Stripe:ProductId"] = "prod_fake",
                 ["Stripe:FrontendOrigin"] = "http://localhost:5173",
                 ["Stripe:PriceId"] = "price_fake"

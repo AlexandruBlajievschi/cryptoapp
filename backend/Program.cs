@@ -32,10 +32,14 @@ if (builder.Environment.IsDevelopment())
 // Add services to the container.
 builder.Services.AddOpenApi();
 builder.Services.AddStripeOptions();
-builder.Services.AddSingleton(sp => new Stripe.Checkout.SessionService(
-    new Stripe.StripeClient(sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey)));
+builder.Services.AddSingleton(sp =>
+    new Stripe.StripeClient(sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey));
+builder.Services.AddSingleton(sp => new Stripe.Checkout.SessionService(sp.GetRequiredService<Stripe.StripeClient>()));
+builder.Services.AddSingleton(sp => new Stripe.SubscriptionService(sp.GetRequiredService<Stripe.StripeClient>()));
+builder.Services.AddSingleton<StripeSubscriptionClient>();
+builder.Services.AddSingleton<StripeWebhookVerifier>();
 builder.Services.AddSingleton<IStripeCheckoutClient, StripeCheckoutClient>();
-builder.Services.AddSingleton<BillingService>();
+builder.Services.AddScoped<BillingService>();
 builder.Services.AddControllersWithViews(); // Includes MVC antiforgery filters.
 builder.Services.AddAntiforgery();
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>

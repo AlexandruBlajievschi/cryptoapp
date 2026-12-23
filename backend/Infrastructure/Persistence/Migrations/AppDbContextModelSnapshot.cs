@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222153621_StoreTradeCoinIdentity";
+    public override string LastMigrationId => "20261223175009_PersistCheckoutAttempts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -222,6 +222,97 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("UserNameIndex");
 
                 b.ToTable("AspNetUsers");
+            });
+
+        modelBuilder.Entity("backend.Features.Billing.Entities.BillingSubscription", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("CancelAtPeriodEnd")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("CurrentPeriodEndUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<string>("StripeCustomerId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<string>("StripePriceId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<string>("StripeSubscriptionId")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<DateTimeOffset>("UpdatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StripeSubscriptionId")
+                    .IsUnique();
+
+                b.HasIndex("UserId");
+
+                b.ToTable("BillingSubscriptions");
+            });
+
+        modelBuilder.Entity("backend.Features.Billing.Entities.CheckoutAttempt", b =>
+            {
+                b.Property<string>("UserId")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("IdempotencyKey")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SessionId")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<DateTimeOffset>("StartedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("UserId");
+
+                b.ToTable("CheckoutAttempts");
+            });
+
+        modelBuilder.Entity("backend.Features.Billing.Entities.ProcessedStripeEvent", b =>
+            {
+                b.Property<string>("EventId")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
+                b.Property<DateTimeOffset>("ProcessedAtUtc")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("EventId");
+
+                b.ToTable("ProcessedStripeEvents");
             });
 
         modelBuilder.Entity("backend.Features.Learning.Entities.GlossaryTerm", b =>
@@ -581,6 +672,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("backend.Features.Auth.Entities.AppUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Billing.Entities.BillingSubscription", b =>
+            {
+                b.HasOne("backend.Features.Auth.Entities.AppUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("backend.Features.Billing.Entities.CheckoutAttempt", b =>
+            {
+                b.HasOne("backend.Features.Auth.Entities.AppUser", null)
+                    .WithOne()
+                    .HasForeignKey("backend.Features.Billing.Entities.CheckoutAttempt", "UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

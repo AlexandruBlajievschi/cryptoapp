@@ -4,7 +4,7 @@ using Stripe.Checkout;
 
 namespace backend.Infrastructure.ExternalApis.Stripe;
 
-public record CheckoutSession(string Id, string Status, string? Url);
+public record CheckoutSession(string Id, string Status, string? Url, string? SubscriptionId);
 
 public interface IStripeCheckoutClient
 {
@@ -57,7 +57,7 @@ public class StripeCheckoutClient(SessionService sessions, IOptions<StripeOption
                 logger.LogWarning("Invalid Stripe Checkout Session response");
                 throw new CheckoutProviderException(false);
             }
-            return new(session.Id, session.Status, session.Url);
+            return new(session.Id, session.Status, session.Url, session.SubscriptionId);
         }
         catch (StripeException ex)
         {

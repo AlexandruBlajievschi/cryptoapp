@@ -742,13 +742,18 @@ Success returns 200 with `data.checkoutUrl`. The client navigates to Stripe.
 The server sets both return URLs from `Stripe__FrontendOrigin` (default
 `http://localhost:5173`). Only HTTPS or loopback HTTP origins are accepted.
 
-The single-process service serializes requests per account using a bounded
-set of locks. It saves a creation key for 15 minutes before calling Stripe,
-so retries after a lost response reuse that key. It caches the returned
-session ID for 24 hours and retrieves its status on repeat requests.
-Open sessions are reused, expired ones replaced and completed ones return
-409. Restart, eviction or another API instance bypasses this protection.
-Durable subscription state and entitlement checks remain future work.
+CG-031 serializes Checkout by account with a PostgreSQL advisory lock.
+`CheckoutAttempts` stores the latest session ID and creation key per user.
+The key is committed before the Stripe POST and reused for 15 minutes after
+an uncertain response. Open sessions are reused and expired sessions replaced.
+The database preserves this state across restarts. Session URLs stay out of storage.
+
+Any subscription other than `canceled` or `incomplete_expired` returns 409,
+including an active subscription scheduled to end and a past-due subscription.
+A completed Checkout also blocks until its own Stripe subscription ID has
+a terminal status for this account. If the webhook was missed, investigate
+delivery before retrying. An unrelated older cancellation cannot release it.
+After confirmed cancellation the next click starts a fresh Checkout.
 
 Guests receive 401. Missing antiforgery headers or submitted input return
 400. Invalid provider responses and configuration errors from Stripe map to
@@ -756,3 +761,24 @@ Guests receive 401. Missing antiforgery headers or submitted input return
 has a six-second cancellation budget. Tests replace the SDK transport and use
 a disposable PostgreSQL database. See [API examples](../docs/api/Billing.http)
 and [manual sandbox checks](../README.md#hosted-premium-checkout-cg-030).
+
+## Subscription webhooks (CG-031)
+
+`POST /api/billing/webhook` accepts raw UTF-8 Stripe snapshot events up to
+1 MiB. Only this billing action allows anonymous requests without antiforgery.
+Stripe.NET validates `Stripe-Signature` against `Stripe__WebhookSecret` with
+a five-minute tolerance. Invalid signatures, malformed payloads and live
+events return 400. Verified unrelated events return 200 without a database write.
+
+Checkout completion, subscription creation/update/deletion and paid or failed
+subscription invoices trigger a fresh sandbox subscription lookup. The API
+requires one item matching the configured price and product, an existing
+account from subscription metadata and consistent ownership. Mismatches
+return 400. Provider failures return 503 and database failures return 500.
+Investigate persistent failures since Stripe can retry any non-2xx delivery.
+
+A PostgreSQL transaction holds a per-subscription advisory lock across the
+bounded lookup and save. This prevents concurrent deliveries from committing
+stale snapshots. Subscription state and the unique event ID commit together.
+Successful deliveries and duplicates return an empty 200. No entitlement
+is granted here. See [manual checks](../README.md#stripe-webhooks-cg-031).
