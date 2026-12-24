@@ -815,3 +815,42 @@ The Development-only `GET /api/billing/premium-check` uses that policy and
 returns 401 for guests, 403 for Free or 200 for Premium. It accepts no body.
 Try [Postman](../README.md#premium-entitlements-cg-032) or Swagger with the
 same signed-in cookie.
+
+### Premium features (CG-033)
+
+Import the [Postman collection](../docs/api/PremiumFeatures.postman_collection.json).
+Keep cookies enabled and clear localhost cookies before starting. Run folder 1 signed out.
+Run all of folder 2 in order to create a fresh local Free account and sign in automatically.
+No environment variables are needed. Expect 200, 201, 204, 200, 200. Run folder 3
+while signed in, then run 7 to sign out. Run each folder separately.
+After logout, choose exactly one Premium setup folder before running 4.
+
+- **3A** signs into an existing Premium account. Send the first token request, then open
+  Login > Body > raw > JSON. Replace both placeholders with the account email and
+  password for this send only. Do not save or share credentials. Alternatively set
+  local `cg33Email` and `cg33Password` variables. Expect 204, then send the remaining
+  two requests to refresh the token and confirm Premium.
+- **3B** creates a fresh account and starts sandbox Checkout with no credentials to configure.
+  Keep Stripe webhook forwarding running. Open the last response's `data.checkoutUrl`
+  privately in a browser and [complete sandbox Checkout](../README.md#hosted-premium-checkout-cg-030).
+  Keep the Postman cookies. The browser does not need to be signed in.
+
+Run the first request in 4 until `isPremium` is true. A 401 means the session is missing.
+A Free plan after Checkout means Premium is unconfirmed. Check webhook delivery before
+continuing. Do not sign out between setup and the Premium checks. Folder 6 optionally
+records a simulated BUY. Repeat 4 to compare CSV transaction IDs with the owner's history.
+The export streams all pages oldest first and uses stored prices even if quotes are offline.
+
+Folder 5 creates a persistent list and temporarily adds BTC. Run only with a spare slot.
+On a disposable Premium account repeat up to five lists including the default, then send
+only the create request again and expect 409. POST /api/watchlists accepts a nonblank
+name up to 100 characters. Invalid input returns 400. Free users receive 403.
+Coin additions return 409 for duplicates or full lists (10 Free, 50 Premium).
+On downgrade the default list retains all entries and allows removals. Further additions
+require fewer than ten entries. Other lists are hidden until Premium resumes.
+
+GET /api/portfolio omits Premium fields for Free accounts. Premium adds totalCostBasisUsd,
+totalUnrealizedPnlUsd and per-holding costBasisUsd, unrealizedPnlUsd and allocationPercent.
+Missing quotes prevent total profit and allocation. A zero portfolio value also prevents
+allocation. Unavailable Premium metrics are omitted. Cost basis uses remaining units
+at the weighted average buy price.

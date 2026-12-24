@@ -1,3 +1,4 @@
+using backend.Test.Integration.Features.Billing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -70,6 +71,38 @@ public class WatchlistEndpointTests(PostgreSqlFixture database) : IClassFixture<
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(title, problem.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task PremiumLimitsAreAtomicAndDowngradePreservesLists()
+    {
+        var id = await LoginAsync(_client);
+        Task<HttpResponseMessage> Create(string name) => _client.PostAsJsonAsync(Lists, new { name });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Create("Extra")).StatusCode);
+        await PremiumTestAccount.SetAsync(_factory.Services);
+        Assert.Equal(50, (await ReadAsync(_client)).CoinLimit);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Create(" ")).StatusCode);
+        for (var i = 1; i <= 3; i++)
+            Assert.Equal(HttpStatusCode.Created, (await Create($"Extra {i}")).StatusCode);
+        var results = await Task.WhenAll(Create("Fourth"), Create("Fifth"));
+        Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
+        var created = Assert.Single(results, r => r.StatusCode == HttpStatusCode.Created);
+        var extra = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetInt32();
+        for (var i = 1; i <= 49; i++)
+            Assert.Equal(HttpStatusCode.Created, (await Add(_client, extra, i)).StatusCode);
+        _provider.WaitForBoth = true;
+        var coins = await Task.WhenAll(Add(_client, extra, 50), Add(_client, extra, 51));
+        Assert.Single(coins, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Single(coins, r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(HttpStatusCode.Created, (await Add(_client, id, 1)).StatusCode);
+        await PremiumTestAccount.SetAsync(_factory.Services, false);
+        Assert.Equal(10, (await ReadAsync(_client)).CoinLimit);
+        Assert.Equal(HttpStatusCode.NotFound, (await Remove(_client, extra, 1)).StatusCode);
+        await PremiumTestAccount.SetAsync(_factory.Services);
+        var lists = (await _client.GetFromJsonAsync<JsonElement>(Lists)).GetProperty("data");
+        Assert.Equal(5, lists.GetArrayLength());
+        Assert.Equal(50, lists[4].GetProperty("coinIds").GetArrayLength());
+        Assert.Equal(HttpStatusCode.NoContent, (await Remove(_client, extra, 1)).StatusCode);
     }
 
     [Fact]

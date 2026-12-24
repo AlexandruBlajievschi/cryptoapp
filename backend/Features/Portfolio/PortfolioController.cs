@@ -1,3 +1,5 @@
+using backend.Features.Billing.Authorization;
+using backend.Features.Portfolio.Export;
 using System.Security.Claims;
 using backend.Controllers;
 using backend.Features.Markets.Exceptions;
@@ -20,6 +22,23 @@ public class PortfolioController(PortfolioService service) : BaseApiController
         if (userId is null) return Unauthorized();
 
         return Ok(new { data = await service.GetAsync(userId, ct) });
+    }
+
+    [HttpGet("export.csv")]
+    [Authorize(Policy = PremiumRequirement.Policy)]
+    public async Task<IActionResult> Export(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+
+        Response.ContentType = "text/csv; charset=utf-8";
+        Response.Headers.ContentDisposition = "attachment; filename=portfolio-transactions.csv";
+        await using var writer = new StreamWriter(Response.Body, new System.Text.UTF8Encoding(false),
+            bufferSize: 16384, leaveOpen: true) { NewLine = "\r\n" };
+        await writer.WriteLineAsync(PortfolioCsvExporter.Header.AsMemory(), ct);
+        await foreach (var trade in service.ExportAsync(userId).WithCancellation(ct))
+            await writer.WriteLineAsync(PortfolioCsvExporter.Row(trade).AsMemory(), ct);
+        return new EmptyResult();
     }
 
     [HttpGet("transactions")]

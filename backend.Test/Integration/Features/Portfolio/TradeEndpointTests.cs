@@ -1,3 +1,4 @@
+using backend.Test.Integration.Features.Billing;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -58,6 +59,39 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         using var scope = _factory.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().VirtualPortfolios
             .Include(p => p.Transactions).AsNoTracking().ToListAsync();
+    }
+
+    [Fact]
+    public async Task PremiumAnalyticsAndCsvFollowSubscriptionAndOwnership()
+    {
+        const string csv = "/api/portfolio/export.csv";
+        async Task<JsonElement> Summary() =>
+            (await _client.GetFromJsonAsync<JsonElement>("/api/portfolio")).GetProperty("data");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(csv)).StatusCode);
+        await Login(_client);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(csv)).StatusCode);
+        await PremiumTestAccount.SetAsync(_factory.Services);
+        Assert.Single((await _client.GetStringAsync(csv)).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        using var other = ApiWebApplicationFactory.CreateApiClient(_factory);
+        await Login(other);
+        Assert.Equal(HttpStatusCode.Created, (await Trade(other, "BUY", 8)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Trade(_client, "BUY", 3)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Trade(_client, "SELL", 1)).StatusCode);
+        var summary = await Summary();
+        Assert.Equal(5m, summary.GetProperty("totalCostBasisUsd").GetDecimal());
+        Assert.Equal(100m, summary.GetProperty("holdings")[0].GetProperty("allocationPercent").GetDecimal());
+        var export = await _client.GetAsync(csv + "?limit=1");
+        Assert.Equal("text/csv", export.Content.Headers.ContentType?.MediaType);
+        var lines = (await export.Content.ReadAsStringAsync()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, lines.Length);
+        Assert.Contains(",BUY,3", lines[1]);
+        Assert.Contains(",SELL,1", lines[2]);
+        await PremiumTestAccount.SetAsync(_factory.Services, false);
+        var basic = await Summary();
+        Assert.False(basic.TryGetProperty("totalCostBasisUsd", out _));
+        Assert.False(basic.GetProperty("holdings")[0].TryGetProperty("allocationPercent", out _));
+        Assert.True(basic.GetProperty("holdings")[0].TryGetProperty("unrealizedPnlPercent", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync(csv)).StatusCode);
     }
 
     [Fact]

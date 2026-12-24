@@ -1,3 +1,4 @@
+using backend.Features.Watchlists.CreateWatchlist;
 using backend.Infrastructure.Caching;
 using backend.Infrastructure.Configuration;
 using backend.Infrastructure.ExternalApis.Stripe;
@@ -99,6 +100,7 @@ builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<GetTransactionsRequestValidator>();
 builder.Services.AddScoped<CreateTransactionRequestValidator>();
 builder.Services.AddScoped<WatchlistService>();
+builder.Services.AddScoped<CreateWatchlistRequestValidator>();
 builder.Services.AddScoped<AddCoinRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();

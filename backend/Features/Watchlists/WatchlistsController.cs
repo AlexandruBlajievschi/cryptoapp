@@ -3,7 +3,8 @@ using System.Security.Claims;
 using backend.Controllers;
 using backend.Features.Markets.Exceptions;
 using backend.Features.Watchlists.AddCoin;
-using backend.Features.Watchlists.Contracts;
+using backend.Features.Billing.Authorization;
+using backend.Features.Watchlists.CreateWatchlist;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,15 +18,25 @@ public class WatchlistsController(WatchlistService service) : BaseApiController
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
-        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is null) return Unauthorized();
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        return Ok(new { data = await service.GetAsync(userId, ct) });
+    }
 
-        var list = await service.GetDefaultAsync(User, ct);
-        WatchlistDto[] data = list is null ? [] :
-        [
-            new WatchlistDto(list.Id, list.Name, list.IsDefault,
-                list.Items.Select(item => item.CmcCoinId).ToArray(), WatchlistService.FreeCoinLimit)
-        ];
-        return Ok(new { data });
+    [HttpPost]
+    [Authorize(Policy = PremiumRequirement.Policy)]
+    public async Task<IActionResult> Create([FromBody] CreateWatchlistRequest request,
+        [FromServices] CreateWatchlistRequestValidator validator, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var validation = await validator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return ValidationProblem(new ValidationProblemDetails(validation.ToDictionary()));
+
+        var data = await service.CreateAsync(userId, request.Name, ct);
+        if (data is null) return Problem(statusCode: 409, title: "Maximum watchlist count reached.");
+        return StatusCode(StatusCodes.Status201Created, new { data });
     }
 
     [HttpPost("{id}/coins")]
@@ -60,7 +71,7 @@ public class WatchlistsController(WatchlistService service) : BaseApiController
             AddCoinResult.Duplicate => Problem(statusCode: 409, title: "Coin already saved."),
             AddCoinResult.Busy => Problem(statusCode: 503, title: "Watchlist is busy. Please try again."),
             AddCoinResult.Full => Problem(statusCode: 409, title: "Watchlist limit reached.",
-                detail: $"Free accounts can save up to {WatchlistService.FreeCoinLimit} cryptocurrencies."),
+                detail: "Remove a coin before adding another to this watchlist."),
             _ => throw new InvalidOperationException("Unexpected watchlist result.")
         };
     }

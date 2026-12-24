@@ -1,0 +1,1226 @@
+{
+  "info": {
+    "name": "CryptoGuide CG-033 | Premium features v4",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run separate folders. After Free checks (1, 2, 3) sign out with 7. From signed out, choose either 3A for an existing Premium account OR 3B for a new Stripe sandbox account. Then run 4. Keep cookies enabled. Folders 5 and 6 save data."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5123"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 | Guest - clear localhost cookies first",
+      "item": [
+        {
+          "name": "Download denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio/export.csv",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "if (pm.response.code !== 401) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 | Create Free account and sign in",
+      "item": [
+        {
+          "name": "Start fresh Free test account and fetch token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "  pm.collectionVariables.set(\"cg33DemoEmail\", pm.variables.replaceIn(\"cg33-{{$guid}}@example.test\"));",
+                  "  pm.collectionVariables.set(\"cg33DemoPassword\", pm.variables.replaceIn(\"Test!9{{$guid}}\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Free account",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/register",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg33DemoEmail}}\",\n  \"password\": \"{{cg33DemoPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with generated account",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg33DemoEmail}}\",\n  \"password\": \"{{cg33DemoPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) {",
+                  "  console.error(\"Login rejected. Check local credentials for this API database.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.collectionVariables.unset(\"cg33DemoEmail\");",
+                  "  pm.collectionVariables.unset(\"cg33DemoPassword\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token after login",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check current plan",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/billing/entitlements",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Free account\", () => pm.expect(pm.response.json().data.isPremium).to.equal(false));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 | Free",
+      "item": [
+        {
+          "name": "Refresh antiforgery token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Default list only",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/watchlists",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    const a = pm.response.json().data; pm.expect(a.length).to.equal(1); pm.expect(a[0].coinLimit).to.equal(10);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Additional list denied",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/watchlists",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Extra\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Basic analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    const p = pm.response.json().data; pm.expect(p).not.to.have.property(\"totalCostBasisUsd\"); p.holdings.forEach(h => { pm.expect(h).to.have.property(\"averageBuyPriceUsd\"); pm.expect(h).not.to.have.property(\"allocationPercent\"); });",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio/export.csv",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                  "if (pm.response.code !== 403) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}",
+                  "if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "else postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3A | Existing Premium - enter credentials in Login body",
+      "item": [
+        {
+          "name": "Refresh antiforgery token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login - edit Body > raw > JSON before sending",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg33Email}}\",\n  \"password\": \"{{cg33Password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Replace both placeholders in the JSON body with your existing account details for this send only, or use local environment variables. Do not save or share credentials."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) {",
+                  "  console.error(\"Login rejected. Check local credentials for this API database.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token after login",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm Premium first - if signed out use 3A or 3B",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/billing/entitlements",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const active = pm.response.code === 200 && pm.response.json().data.isPremium === true;",
+                  "const hint = pm.response.code === 401 ? \"Signed out. Run 3A or 3B first.\" : \"Premium required. Check the subscription or wait for the sandbox webhook and retry this request.\";",
+                  "pm.test(\"Active Premium session\", () => pm.expect(active, hint).to.equal(true));",
+                  "if (!active) {",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}",
+                  "if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "else postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3B | New account - register, sign in and open Stripe sandbox Checkout",
+      "item": [
+        {
+          "name": "Generate new account and fetch token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "  pm.collectionVariables.set(\"cg33DemoEmail\", pm.variables.replaceIn(\"cg33-{{$guid}}@example.test\"));",
+                  "  pm.collectionVariables.set(\"cg33DemoPassword\", pm.variables.replaceIn(\"Test!9{{$guid}}\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register Free account",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/register",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg33DemoEmail}}\",\n  \"password\": \"{{cg33DemoPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with generated account",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cg33DemoEmail}}\",\n  \"password\": \"{{cg33DemoPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) {",
+                  "  console.error(\"Login rejected. Check local credentials for this API database.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.collectionVariables.unset(\"cg33DemoEmail\");",
+                  "  pm.collectionVariables.unset(\"cg33DemoPassword\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token after login",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Open data.checkoutUrl in browser, finish sandbox Checkout, then run 4",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/billing/checkout",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sandbox Checkout ready\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.checkoutUrl).to.match(/^https:\\/\\/checkout\\.stripe\\.com\\//);",
+                  "});",
+                  "if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "else postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 | Premium checks - after 3A or completed 3B",
+      "item": [
+        {
+          "name": "Confirm Premium first - if signed out use 3A or 3B",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/billing/entitlements",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const active = pm.response.code === 200 && pm.response.json().data.isPremium === true;",
+                  "const hint = pm.response.code === 401 ? \"Signed out. Run 3A or 3B first.\" : \"Premium required. Check the subscription or wait for the sandbox webhook and retry this request.\";",
+                  "pm.test(\"Active Premium session\", () => pm.expect(active, hint).to.equal(true));",
+                  "if (!active) {",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Up to five lists",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/watchlists",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    const a = pm.response.json().data; pm.expect(a.length).within(1,5); a.forEach(l => pm.expect(l.coinLimit).to.equal(50));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Portfolio analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    const p = pm.response.json().data; pm.expect(p).to.have.property(\"totalCostBasisUsd\"); if (p.isValuationComplete) pm.expect(p.totalUnrealizedPnlUsd).closeTo(p.totalValueUsd - p.totalCostBasisUsd, 0.00001); if (p.totalValueUsd > 0) pm.expect(p.holdings.reduce((n,h) => n+h.allocationPercent,0)).closeTo(100,0.00001);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Compare owner history",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio/transactions",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download CSV",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio/export.csv",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\"); pm.expect(pm.response.text().startsWith(\"TransactionId,OccurredAtUtc,CoinId,Symbol,Side,Quantity,UnitPriceUsd,TotalUsd\")).to.equal(true);",
+                  "  });",
+                  "}",
+                  "if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "else postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5 | Premium - creates one list, adds then removes BTC",
+      "item": [
+        {
+          "name": "Confirm Premium first - if signed out use 3A or 3B",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/billing/entitlements",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const active = pm.response.code === 200 && pm.response.json().data.isPremium === true;",
+                  "const hint = pm.response.code === 401 ? \"Signed out. Run 3A or 3B first.\" : \"Premium required. Check the subscription or wait for the sandbox webhook and retry this request.\";",
+                  "pm.test(\"Active Premium session\", () => pm.expect(active, hint).to.equal(true));",
+                  "if (!active) {",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh antiforgery token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject blank name",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/watchlists",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \" \"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "if (pm.response.code !== 400) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create additional list",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/watchlists",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"CG-033 {{$guid}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33ListId\",pm.response.json().data.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add BTC",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/watchlists/{{cg33ListId}}/coins",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cmcCoinId\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject duplicate",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/watchlists/{{cg33ListId}}/coins",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cmcCoinId\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "if (pm.response.code !== 409) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove BTC",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/watchlists/{{cg33ListId}}/coins/1",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}",
+                  "if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "else postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6 | Optional - saves a simulated BTC purchase",
+      "item": [
+        {
+          "name": "Confirm Premium first - if signed out use 3A or 3B",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/billing/entitlements",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const active = pm.response.code === 200 && pm.response.json().data.isPremium === true;",
+                  "const hint = pm.response.code === 401 ? \"Signed out. Run 3A or 3B first.\" : \"Premium required. Check the subscription or wait for the sandbox webhook and retry this request.\";",
+                  "pm.test(\"Active Premium session\", () => pm.expect(active, hint).to.equal(true));",
+                  "if (!active) {",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh antiforgery token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Simulate BUY",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/portfolio/transactions",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cmcCoinId\": 1,\n  \"side\": \"BUY\",\n  \"quantity\": 0.01\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code !== 201) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}",
+                  "if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "else postman.setNextRequest(null);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7 | Sign out - next choose 3A or 3B for Premium",
+      "item": [
+        {
+          "name": "Refresh antiforgery token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/antiforgery",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code !== 200) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "} else {",
+                  "  pm.test(\"Response contract\", () => {",
+                  "    pm.collectionVariables.set(\"cg33Token\", pm.response.json().data.requestToken);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/logout",
+            "header": [
+              {
+                "key": "RequestVerificationToken",
+                "value": "{{cg33Token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+                  "if (pm.response.code !== 204) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/portfolio/export.csv",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+                  "if (pm.response.code !== 401) {",
+                  "  console.error(\"Unexpected status. Check the session and selected plan.\");",
+                  "  if (pm.execution && pm.execution.setNextRequest) pm.execution.setNextRequest(null);",
+                  "  else postman.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

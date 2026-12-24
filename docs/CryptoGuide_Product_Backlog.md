@@ -587,6 +587,15 @@ Frontend type checks, production build and lint passed.
 - AC: Premium portfolio analytics show allocation percentages, total cost basis and unrealised P/L in USD using CG-026 averages. Average buy price and P/L percentage remain available to free users.
 - AC: Premium CSV export contains only authenticated user's simulated transactions; Free user receives 403.
 
+**Done, 24 December 2026.** The developer confirmed the full
+[Postman collection](api/PremiumFeatures.postman_collection.json) passed manually.
+The initial 401 responses followed a failed login or logout. The collection now
+separates existing-account login from sandbox signup and checks Premium access
+before feature requests. All 296 Release backend tests passed, including concurrent
+watchlist limits, downgrade and reactivation, analytics and owner-only CSV export.
+Frontend type checks and production build passed. See the
+[API guide](../backend/README.md#premium-features-cg-033).
+
 **CG-034 — Build Premium page and entitlement-driven UI (M, M)**
 - AC: Free/Premium comparison, upgrade CTA, success/cancel pages and entitlement UI work in Stripe sandbox.
 - AC: Loading or stale subscription state does not flash unauthorized Premium functionality.

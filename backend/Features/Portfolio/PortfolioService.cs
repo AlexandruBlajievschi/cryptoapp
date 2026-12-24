@@ -1,3 +1,4 @@
+using backend.Features.Billing;
 using backend.Features.Markets;
 using backend.Features.Markets.Contracts;
 using backend.Features.Markets.Exceptions;
@@ -11,7 +12,7 @@ namespace backend.Features.Portfolio;
 
 public enum TradeFailure { UnknownCoin, UnavailablePrice, InsufficientHoldings }
 
-public class PortfolioService(AppDbContext db, MarketService market, TimeProvider clock)
+public class PortfolioService(AppDbContext db, MarketService market, TimeProvider clock, BillingService billing)
 {
     public async Task<TransactionPageDto> GetHistoryAsync(string userId, int page, int limit, CancellationToken ct)
     {
@@ -26,6 +27,12 @@ public class PortfolioService(AppDbContext db, MarketService market, TimeProvide
             .ToListAsync(ct);
         return new TransactionPageDto(rows.Take(limit).ToArray(), page, limit, rows.Count > limit);
     }
+
+    public IAsyncEnumerable<VirtualTransaction> ExportAsync(string userId) =>
+        db.VirtualPortfolios.AsNoTracking().Where(p => p.UserId == userId)
+            .SelectMany(p => p.Transactions)
+            .OrderBy(t => t.OccurredAtUtc).ThenBy(t => t.Id)
+            .AsAsyncEnumerable();
 
     public async Task<PortfolioDto> GetAsync(string userId, CancellationToken ct)
     {
@@ -46,7 +53,10 @@ public class PortfolioService(AppDbContext db, MarketService market, TimeProvide
                 quote?.Name ?? position.CoinName, quote?.Symbol ?? position.CoinSymbol,
                 position.Quantity, position.AverageBuyPriceUsd, quote?.PriceUsd, quote?.LastUpdatedUtc);
         });
-        return new PortfolioDto(holdings);
+        var portfolio = new PortfolioDto(holdings);
+        return (await billing.GetEntitlementsAsync(userId, ct)).IsPremium
+            ? PortfolioAnalyticsCalculator.Enrich(portfolio)
+            : portfolio;
     }
 
     private async Task<CoinDto?> GetQuoteAsync(int coinId, CancellationToken ct)
