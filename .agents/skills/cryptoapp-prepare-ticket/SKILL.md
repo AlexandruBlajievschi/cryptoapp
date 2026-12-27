@@ -15,6 +15,38 @@ Check the working tree and preserve user edits.
 - Read the full ticket, dependencies, relevant code, tests, guides and applicable skill conventions. Distinguish existing behavior, explicit requirements and inferred prerequisites. Flag gaps or conflicts instead of inventing criteria.
 - Present the complete plan as Markdown directly in chat. Revise it here, preserving user decisions. Preparation and revisions are read-only. Do not create plan files, edit the repository, change ticket status or switch branches.
 
+## Choose how to prepare
+
+After inspecting the ticket and repository, go straight to the plan when the approach is clear. Use staged preparation automatically when any of these findings could materially change the design, scope or verification strategy.
+
+- Existing code or tests overlap the ticket, but it is unclear which requirements remain unmet.
+- Interacting rules make the expected result depend on timing, event order or failure recovery, such as a retry during a provider cooldown.
+- Plausible approaches have different consequences for users, stored data or access, and the requirements leave the choice open.
+
+Ticket size alone is insufficient. Honor an explicit request for direct or staged preparation.
+
+### Staged preparation and prompt chaining
+
+Briefly name the specific uncertainty and why it matters. Use these questions in order, carrying each answer into the next. Keep the findings in chat and skip questions already answered by the evidence.
+
+1. What works today? Cite the relevant code and tests and identify the remaining gaps.
+2. Which scenarios expose those gaps? Pair each decisive scenario with its expected outcome. Flag assumptions that need confirmation.
+3. Which approach satisfies those outcomes? Compare alternatives only where the choice matters. Recommend the smallest suitable change.
+4. Build the standard plan below. Check it against the original criteria and carry the scenarios into the verification steps.
+
+### Evaluation gates
+
+Check each staged result before using it. Apply the final plan check to both direct and staged preparation.
+
+1. **Analysis** — Does repository evidence support each material conclusion? Distinguish assumptions and gaps in test coverage from missing functionality.
+2. **Scenarios** — Do relevant success, failure and boundary cases have observable expected outcomes?
+3. **Design** — Does the proposed approach satisfy the requirements and scenarios, fit the existing architecture and avoid unnecessary complexity?
+4. **Plan** — Can you trace every original acceptance criterion to an actionable step and an observable check, including the scenarios identified during preparation?
+
+- **Pass** — Continue in the same response without routine gate reports or approval requests. Pause between stages if the developer requested separate prompts. Always stop for review after presenting the plan.
+- **Revise** — Use available evidence to correct the affected stage and recheck it. Revisit only conclusions that depend on the correction.
+- **Blocked** — If further investigation yields no new evidence and a material decision still blocks progress, summarize the uncertainty and its impact. Ask one focused question and use the answer to resume the affected stage. Record nonblocking uncertainties in the plan and continue.
+
 ## Plan contents
 
 Use short sections and concrete constraints. A small ticket may need just a few bullets. Expand sequencing, failure cases and verification where complexity warrants.
