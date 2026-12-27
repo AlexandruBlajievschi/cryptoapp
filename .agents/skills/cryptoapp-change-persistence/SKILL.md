@@ -48,6 +48,9 @@ Inspect current code before extending this structure to another feature.
 
 ## Verify safely
 
+Run `make verify-persistence` for the EF model check and focused migration
+and seeding tests. The full `make verify` includes the model check and all backend tests.
+
 Use `backend.Test/TestDoubles/PostgreSqlFixture` and the existing persistence tests
 to verify real PostgreSQL migrations, seed contents, repeatability and ID preservation.
 Cover changed downgrade behavior when relevant. Reuse meaningful existing tests

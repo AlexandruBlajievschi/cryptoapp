@@ -27,3 +27,29 @@ stripe:
 
 test:
 	dotnet test backend.Test/backend.Test.csproj
+
+.PHONY: verify verify-backend verify-frontend verify-persistence
+
+# Check the migration snapshot without loading the development .env or applying migrations.
+CHECK_MODEL := dotnet ef migrations has-pending-model-changes --project backend/backend.csproj --configuration Release --no-build -- \
+	--environment Verification --Database:ApplyMigrationsOnStartup=false \
+	"--ConnectionStrings:DefaultConnection=Host=127.0.0.1;Port=1;Database=verification;Username=fixture"
+
+verify: verify-backend verify-frontend
+	$(CHECK_MODEL)
+
+verify-backend:
+	dotnet build backend/backend.csproj -c Release
+	dotnet test backend.Test/backend.Test.csproj -c Release
+
+verify-persistence:
+	dotnet build backend/backend.csproj -c Release
+	$(CHECK_MODEL)
+	dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~Persistence|FullyQualifiedName~Downgrade|FullyQualifiedName~Migration"
+
+verify-frontend:
+	npm --prefix frontend run test:types
+	npm --prefix frontend run lint
+	npm --prefix frontend test
+	npm --prefix frontend run build
+	npm --prefix frontend run test:e2e

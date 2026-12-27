@@ -63,6 +63,9 @@ Highlight unresolved decisions and stop for review. In this chat, the user can s
 
 ## Implement the prepared ticket
 
+Use [local verification](../../../README.md#local-verification) for focused checks
+and run `make verify` before final review. Keep manual acceptance separate.
+
 Only enter this mode on an explicit implementation request, including "Implement it" when the target is clear. Use the latest plan and revisions in the conversation. If the ticket is ambiguous or a new chat lacks the reviewed plan, ask for the missing ID or plan. Never substitute the next backlog item.
 
 Reread the chat plan including user edits, current ticket, dependencies and code. Honor the latest user decisions. Resolve material drift or blocking decisions with the user before affected work. Follow the branch workflow and applicable implementation skills. Follow the reviewed steps and explain meaningful choices and checkpoint results as you go. Report any necessary deviation and its reason. Keep sensitive actions and external writes separately authorized. Verify each criterion and report results, remaining manual checks and limitations. Respect the Definition of Done and approval rules for publishing changes.

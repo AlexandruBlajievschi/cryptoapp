@@ -84,9 +84,9 @@ for preparation, revisions and resuming a reviewed plan.
 - Follow [branch and commit conventions](docs/Conventional_Commits.md).
   Before feature implementation, use a dedicated feature branch based on
   updated `main`. Preserve existing work when resuming a ticket.
-- Run checks relevant to the change. From the root, `make test` runs the
-  backend suite. From `frontend/`, use `npm test`, `npm run test:types`,
-  `npm run lint`, `npm run build` and relevant `npm run test:e2e` scenarios.
+- Follow [local verification](README.md#local-verification). During development
+  run the relevant `make verify-backend`, `make verify-persistence` or
+  `make verify-frontend`. Run `make verify` before final feature review.
 - Update affected documentation. Report observed results by criterion,
   failures, skipped checks and reproducible manual acceptance steps.
 - Keep the ticket in review while developer acceptance is pending. Mark Done

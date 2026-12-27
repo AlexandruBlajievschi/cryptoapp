@@ -46,6 +46,25 @@ stop it while retaining the database volume.
 be running for database integration tests, which create their own temporary
 containers; the development database and API do not need to be running.
 
+## Local verification
+
+Run these commands from the repository root. Make stops at the first failure
+by default. Each tool prints its own results.
+
+| Command | Checks |
+|---|---|
+| `make verify` | Both suites below, then the EF model check. Persistence tests run once as part of the backend suite. |
+| `make verify-backend` | Release build and all backend tests |
+| `make verify-frontend` | Test types, ESLint, Vitest, production build and Playwright using the project's worker settings |
+| `make verify-persistence` | Release build, EF model check and backend tests matching Persistence, Downgrade or Migration |
+
+Start Docker for backend tests. The model check requires the .NET 11 EF CLI
+and compares the current model with the migration snapshot without updating
+the database. For frontend checks, install dependencies and follow the
+[browser setup](frontend/tests/README.md#run-the-tests). Keep port 4174 free.
+Verification runs independently of `make up`. To check formatting separately,
+run `npm --prefix frontend run format:check`.
+
 ## Stripe sandbox (CG-029)
 
 **Live Stripe keys and real payments are forbidden in v1.** Stay in the Crypto Guide

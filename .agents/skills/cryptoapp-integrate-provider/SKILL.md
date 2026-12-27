@@ -59,6 +59,9 @@ our normal `{ data: ... }` envelope.
 
 ## Verify and document
 
+Run `make verify-backend` and, for UI changes, `make verify-frontend` with
+controlled responses. Keep live provider checks separate.
+
 Automated tests use fake HTTP handlers, an appropriate SDK boundary or deterministic
 signed webhook payloads, and isolated PostgreSQL when persistence matters. Never
 depend on billable provider calls in the normal test suite. Test success, failures,

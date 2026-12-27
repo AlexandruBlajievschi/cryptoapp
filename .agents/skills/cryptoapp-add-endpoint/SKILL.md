@@ -51,6 +51,8 @@ inspect the existing global exception handler before extending error mappings.
 
 ## Verify and explain
 
+Use `make verify-backend` for the Release build and backend suite.
+
 Mirror feature folders under `backend.Test`. Use the shared API factory and
 PostgreSQL fixture for database endpoints, and fake provider responses for outbound
 calls. Test meaningful success and failure behavior, including ownership when relevant.
