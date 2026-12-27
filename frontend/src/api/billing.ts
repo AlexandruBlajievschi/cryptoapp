@@ -1,5 +1,42 @@
 import { antiforgeryHeaders } from './auth'
-import { postJson } from '../lib/http'
+import { getJson, postJson } from '../lib/http'
+
+type Entitlements =
+  | {
+      plan: 'Free'
+      isPremium: false
+      currentPeriodEndUtc: null
+      cancelAtPeriodEnd: false
+    }
+  | {
+      plan: 'Premium'
+      isPremium: true
+      currentPeriodEndUtc: string
+      cancelAtPeriodEnd: boolean
+    }
+
+export async function getEntitlements(signal: AbortSignal) {
+  const { data } = await getJson<{ data: Entitlements }>(
+    '/api/billing/entitlements',
+    signal,
+  )
+  if (
+    data?.plan === 'Free' &&
+    data.isPremium === false &&
+    data.currentPeriodEndUtc === null &&
+    data.cancelAtPeriodEnd === false
+  )
+    return data
+  if (
+    data?.plan === 'Premium' &&
+    data.isPremium === true &&
+    typeof data.cancelAtPeriodEnd === 'boolean' &&
+    typeof data.currentPeriodEndUtc === 'string' &&
+    Date.parse(data.currentPeriodEndUtc) > Date.now()
+  )
+    return data
+  throw new Error('Invalid or expired subscription details')
+}
 
 export async function startCheckout() {
   const { data } = await postJson<{ data: { checkoutUrl: string } }>(

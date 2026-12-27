@@ -144,6 +144,25 @@ Search/sort scenarios now live in `tests/unit/marketSearchAndSort.test.ts`, with
 
 Final agent verification on 12 December 2026: 196 headless Edge assertions passed at 1440px, 768px and 320px with controlled 50-coin fixtures. Coverage included all six header cycles, accessible ordering, Enter/Space activation, column switching, retained search on reset, removed controls/text, no matches versus empty API states, no requests for local controls, refresh/retry retention, filtered detail navigation and the shared footer. There was no page overflow or browser runtime error. Desktop/mobile screenshots were visually inspected. Production build/TypeScript, ESLint, formatting and all 32 persistent tests passed. Browser checks remain temporary scripts; persistent browser regression coverage remains test debt. Developer confirmed manual search, column-sort/reset and no-match acceptance and requested commit/push on 12 December 2026; CG-010 is Done.
 
+## Premium plans (CG-034.1)
+
+Open `/premium` at desktop and mobile widths. Guests can compare benefits
+and sign in. With a Free account, expect the Free badge and an upgrade button.
+Starting Checkout creates a Stripe sandbox session. Follow the
+[sandbox checks](../README.md#hosted-premium-checkout-cg-030) only when
+authorized. After Checkout, the page displays the plan confirmed by the API.
+
+With an active account, check the Premium badge and local renewal date.
+Scheduled cancellation shows the end date instead. Switch accounts and
+confirm that the old badge disappears. In browser developer tools, block
+`/api/billing/entitlements`, reload and check that neither a current plan
+nor an upgrade button appears. Unblock the request and retry.
+
+`useEntitlements` checks the signed-in account on mount, focus, reconnect
+and every minute while visible, or sooner at the subscription end. During
+refresh it hides cached access. The comparison lists CG-033 benefits.
+The individual feature screens are tracked in CG-034.4 through CG-034.6.
+
 ## Persistent frontend regression tests
 
 The [test guide](tests/README.md) maps each implemented area to its test file and explains Arrange / Act / Assert with a plain-language example. `npm test` runs Vitest/Testing Library scenarios; `npm run test:e2e` runs Playwright journeys in a real browser. The previous temporary browser checks recorded above are historical evidence; the core dashboard/detail/navigation behaviors now also have persistent coverage.

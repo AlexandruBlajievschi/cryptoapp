@@ -5,6 +5,47 @@ it.beforeEach(async ({ page }) => {
   await arrangeMarketApi(page)
 })
 
+it('keeps the plan comparison readable and rechecks access at expiry', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
+      json: { data: { id: 'alice', email: 'alice@example.test' } },
+    }),
+  )
+  const end = await page.evaluate(() =>
+    new Date(Date.now() + 15_000).toISOString(),
+  )
+  let active = true
+  await page.route('**/api/billing/entitlements', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          plan: active ? 'Premium' : 'Free',
+          isPremium: active,
+          currentPeriodEndUtc: active ? end : null,
+          cancelAtPeriodEnd: active,
+        },
+      },
+    }),
+  )
+  await page.goto('/premium')
+  await expect(page.getByText('Premium is active')).toBeVisible()
+  await expect(page.getByText(/5 watchlists/)).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  active = false
+  await page.clock.fastForward(16_000)
+  await expect(
+    page.getByRole('button', { name: 'Upgrade to Premium' }),
+  ).toBeVisible()
+  await expect(page.getByText('Premium is active')).toHaveCount(0)
+})
+
 it('all navigation destinations work and have one active link', async ({
   page,
 }) => {

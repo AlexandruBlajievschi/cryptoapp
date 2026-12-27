@@ -600,6 +600,45 @@ Frontend type checks and production build passed. See the
 - AC: Free/Premium comparison, upgrade CTA, success/cancel pages and entitlement UI work in Stripe sandbox.
 - AC: Loading or stale subscription state does not flash unauthorized Premium functionality.
 
+Deliver CG-034 one subtask per branch, starting from updated main. Each includes
+focused automated tests, manual acceptance and documentation. CG-029 through
+CG-033 provide the billing and Premium APIs.
+
+**CG-034.1 — Integrate entitlements and redesign the Premium page (M, M)**
+- Branch `feature/CG-034.1-premium-page`. Depends on CG-030 and CG-032.
+- AC: Compare Free and Premium on desktop and mobile. Guests can sign in and Free users can start sandbox Checkout. Keep the cancellation message and show the verified plan without a Checkout disclaimer on success.
+- AC: Confirmed subscribers see their current plan and renewal or scheduled end date. Pending, stale, failed and previous-account checks cannot show Premium access. Failures offer retry.
+
+**Developer acceptance confirmed, 27 December 2026.** The developer manually
+tested and approved CG-034.1 for merge. A plan refresh could unmount the
+Checkout button and interrupt a pending redirect. The button now stays
+mounted for the same account, with a regression test covering that refresh.
+Continue with CG-034.2 after merge.
+
+**CG-034.2 — Handle Checkout success and cancellation (M, S)**
+- Branch `feature/CG-034.2-checkout-return`. Depends on CG-034.1 and CG-031.
+- AC: On success, check entitlements immediately. While awaiting confirmation show a spinner, recheck every two seconds for up to 30 seconds, then offer manual retry. Support either webhook ordering and recover from errors.
+- AC: Cancellation preserves the existing plan. Neither return URL grants access or initiates another Checkout.
+
+**CG-034.3 — Add a Premium account icon (M, S)**
+- Branch `feature/CG-034.3-premium-account-icon`. Depends on CG-034.1.
+- AC: Show a distinct golden crown only for confirmed Premium accounts. Preserve the Free user icon, keyboard access, accessible labels and account navigation. Update on plan and account changes.
+
+**CG-034.4 — Implement Premium watchlist management (M, M)**
+- Branch `feature/CG-034.4-premium-watchlists`. Depends on CG-034.1 and CG-033.
+- AC: Create and select lists, add and remove coins on the intended list and handle server limits and access errors. Free allows one list of ten, Premium five lists of 50 each.
+- AC: On downgrade hide additional lists without deleting them. Preserve default-list removals and enforce the Free addition limit.
+
+**CG-034.5 — Display Premium portfolio analytics (M, M)**
+- Branch `feature/CG-034.5-portfolio-analytics`. Depends on CG-034.1 and CG-033.
+- AC: Show confirmed subscribers allocation, cost basis and unrealised USD P/L from the API. Distinguish missing values from zero and keep the layout readable on mobile.
+- AC: Remove Premium metrics on downgrade. Keep average buy price and P/L percentage available to Free users.
+
+**CG-034.6 — Export simulated transactions as CSV (M, S)**
+- Branch `feature/CG-034.6-csv-export`. Depends on CG-034.1 and CG-033.
+- AC: Confirmed subscribers can download only their own transactions. Show progress and prevent duplicate downloads.
+- AC: Handle expired sessions, forbidden requests and network errors without saving an error response as a CSV. Allow recovery.
+
 **CG-035 — Integrate Stripe Customer Portal (S, M)**
 - AC: Authenticated user can launch hosted portal only for their own Stripe Customer.
 - AC: Cancellation/update in sandbox is reflected after webhook processing; a billing error leaves basic app available.
