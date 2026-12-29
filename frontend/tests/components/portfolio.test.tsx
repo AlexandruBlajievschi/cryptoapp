@@ -45,6 +45,10 @@ const analytics = {
 function arrange() {
   const state = {
     plan: async () => jsonResponse({ data: freePlan }),
+    csv: async () =>
+      new Response('TransactionId\r\n1\r\n', {
+        headers: { 'Content-Type': 'text/csv' },
+      }),
     portfolio: undefined as (() => Promise<Response>) | undefined,
     guest: false,
     historyError: false,
@@ -55,6 +59,7 @@ function arrange() {
   }
   vi.stubGlobal('fetch', async (url: string) => {
     state.requests.push(url)
+    if (url === '/api/portfolio/export.csv') return state.csv()
     if (url === '/api/billing/entitlements') return state.plan()
     if (url === '/api/me')
       return state.guest
@@ -82,6 +87,111 @@ function arrange() {
   return state
 }
 
+function arrangeDownload() {
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(() => {})
+  const release = vi.fn()
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:history')
+      static revokeObjectURL = release
+    },
+  )
+  return { state: arrangePremium(), click, release }
+}
+
+it('downloads once during a same-account refresh and releases the URL', async () => {
+  const { state, click, release } = arrangeDownload()
+  const pending = pendingResponse()
+  const csv = state.csv
+  state.csv = () => pending.response
+  const { user, queryClient } = await renderPage('/portfolio')
+  await user.dblClick(await screen.findByText('Export CSV'))
+  expect(screen.getByRole('button', { name: /Exporting/ })).toBeDisabled()
+  await act(() => queryClient.invalidateQueries({ queryKey: ['entitlements'] }))
+  pending.finish(await csv())
+  await waitFor(() => expect(release).toHaveBeenCalledWith('blob:history'))
+  expect(click).toHaveBeenCalledTimes(1)
+  expect(state.requests.filter((url) => url.endsWith('.csv'))).toHaveLength(1)
+})
+
+it.each(['account switch', 'logout', 'downgrade', 'expired cookie'])(
+  'discards the file after %s',
+  async (change) => {
+    const { state, click } = arrangeDownload()
+    const pending = pendingResponse()
+    const csv = state.csv
+    state.csv = () => pending.response
+    const { user, queryClient } = await renderPage('/portfolio')
+    await user.click(await screen.findByText('Export CSV'))
+    if (change === 'downgrade') {
+      state.plan = async () => jsonResponse({ data: freePlan })
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: ['entitlements'] }),
+      )
+      await waitFor(() => expect(screen.queryByText('Cost basis')).toBeNull())
+    } else if (change === 'expired cookie') {
+      state.guest = true
+    } else {
+      await act(async () => {
+        queryClient.setQueryData(
+          sessionKey,
+          change === 'logout' ? null : { id: 'B' },
+        )
+      })
+      await waitFor(() => expect(screen.queryByText(/Exporting/)).toBeNull())
+    }
+    await act(async () => pending.finish(await csv()))
+    await waitFor(() => expect(screen.queryByText(/Exporting/)).toBeNull())
+    expect(click).not.toHaveBeenCalled()
+  },
+)
+
+it('rechecks the plan once on denial without replaying export', async () => {
+  const { state, click } = arrangeDownload()
+  const { user } = await renderPage('/portfolio')
+  const button = await screen.findByText('Export CSV')
+  const plan = vi.fn(async () => jsonResponse({ data: freePlan }))
+  state.plan = plan
+  state.csv = async () => jsonResponse({}, 403)
+  await user.click(button)
+  await screen.findByText(/CSV export requires/)
+  await waitFor(() => expect(screen.queryByText('Cost basis')).toBeNull())
+  expect(plan).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText('Export CSV')).toBeNull()
+  expect(state.requests.filter((url) => url.endsWith('.csv'))).toHaveLength(1)
+  expect(click).not.toHaveBeenCalled()
+})
+
+it('returns to sign-in when export receives a 401', async () => {
+  const { state, click } = arrangeDownload()
+  const { user } = await renderPage('/portfolio')
+  const button = await screen.findByText('Export CSV')
+  state.guest = true
+  state.csv = async () => jsonResponse({}, 401)
+  await user.click(button)
+  await screen.findByText('Sign in to view portfolio')
+  expect(click).not.toHaveBeenCalled()
+})
+
+it('allows retry after a network failure without saving the failure', async () => {
+  const { state, click } = arrangeDownload()
+  const csv = state.csv
+  state.csv = async () => {
+    throw new TypeError('Offline')
+  }
+  const { user } = await renderPage('/portfolio')
+  await user.click(await screen.findByText('Export CSV'))
+  await screen.findByText(/Could not download/)
+  expect(click).not.toHaveBeenCalled()
+  state.csv = csv
+  await user.click(screen.getByText('Try again'))
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+  expect(screen.queryByText(/Could not download/)).toBeNull()
+})
+
 function arrangePremium(data: unknown = analytics) {
   const state = arrange()
   state.plan = async () => jsonResponse({ data: premiumPlan })
@@ -101,6 +211,7 @@ it('hides enriched data on downgrade and reloads it on upgrade without paging hi
   expect(await screen.findByText('$50.00')).toBeVisible()
   expect(screen.getByText('+10.00%')).toBeVisible()
   expect(screen.queryByText(/Allocation/)).toBeNull()
+  expect(screen.queryByText('Export CSV')).toBeNull()
   expect(screen.queryByText('+$10.00')).toBeNull()
   state.plan = async () => jsonResponse({ data: premiumPlan })
   await act(() => queryClient.invalidateQueries(plans))
@@ -183,9 +294,11 @@ it('hides analytics while checking a plan and keeps basic data after failure', a
   state.plan = () => pending.response
   const refresh = queryClient.invalidateQueries({ queryKey: ['entitlements'] })
   await waitFor(() => expect(screen.queryByText('Cost basis')).toBeNull())
+  expect(screen.queryByText('Export CSV')).toBeNull()
   pending.finish(jsonResponse({}, 503))
   await act(() => refresh)
   expect(await screen.findByText('+10.00%')).toBeVisible()
+  expect(screen.queryByText('Export CSV')).toBeNull()
   expect(screen.queryByText(/Allocation/)).toBeNull()
 })
 
@@ -224,6 +337,7 @@ it('keeps guest data private and shows the simulation notice', async () => {
   const state = arrange()
   state.guest = true
   await renderPage('/portfolio')
+  expect(screen.queryByText('Export CSV')).toBeNull()
   expect(
     await screen.findByRole('button', { name: 'Sign in to view portfolio' }),
   ).toBeVisible()

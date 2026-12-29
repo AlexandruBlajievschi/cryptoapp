@@ -4,6 +4,12 @@ Start with a scenario name. Each name states what a user should experience, and 
 
 ## Find the right file
 
+CG-034.6 uses `unit/portfolioApi.test.ts` for CSV response validation,
+`components/portfolio.test.tsx` for cancellation, account changes and retry,
+and `../e2e/portfolio.spec.ts` for desktop and mobile downloads from page two.
+The backend test `PremiumAnalyticsAndCsvFollowSubscriptionAndOwnership`
+checks ownership against stored transactions.
+
 CG-023 coverage in `components/sentiment.test.tsx` includes the score boundaries,
 missing or malformed data, loading and retry. `../e2e/marketJourney.spec.ts`
 checks attribution, layout and independent recovery on desktop and mobile.

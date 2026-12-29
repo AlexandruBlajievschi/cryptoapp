@@ -1,8 +1,8 @@
+import { readFile } from 'node:fs/promises'
+import type { Page } from '@playwright/test'
 import { expect, it } from './support/browserTest'
 
-it('shows signed returns and pages closed trades without reloading quotes', async ({
-  page,
-}) => {
+async function openPortfolio(page: Page) {
   let reads = 0
   let premium = true
   await page.route('**/api/billing/entitlements', (route) =>
@@ -104,6 +104,63 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
     })
   })
   await page.goto('/portfolio')
+  return {
+    get reads() {
+      return reads
+    },
+    downgrade() {
+      premium = false
+    },
+  }
+}
+
+it('downloads the complete history once from page two after recoverable errors', async ({
+  page,
+}) => {
+  const portfolio = await openPortfolio(page)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByText('BUY', { exact: true })).toBeVisible()
+  const csv = 'TransactionId,Side\r\n1,BUY\r\n2,SELL\r\n'
+  let requests = 0
+  let downloads = 0
+  page.on('download', () => downloads++)
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route('**/api/portfolio/export.csv', async (route) => {
+    requests++
+    if (requests === 1) return route.fulfill({ status: 503, json: {} })
+    if (requests === 2) return route.fulfill({ status: 403, json: {} })
+    await pending
+    await route.fulfill({ contentType: 'text/csv; charset=utf-8', body: csv })
+  })
+  const button = page.getByRole('button', { name: 'Export CSV' })
+  await button.click()
+  await expect(page.getByText(/Could not download/)).toBeVisible()
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await retry.click()
+  await expect(page.getByText(/CSV export requires/)).toBeVisible()
+  expect(downloads).toBe(0)
+  await retry.dblclick()
+  await expect(page.getByRole('button', { name: /Exporting/ })).toBeDisabled()
+  const download = page.waitForEvent('download')
+  finish()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('portfolio-transactions.csv')
+  expect(await readFile(await file.path(), 'utf8')).toBe(csv)
+  expect(requests).toBe(3)
+  expect(downloads).toBe(1)
+  portfolio.downgrade()
+  await page.reload()
+  await expect(page.getByText('SELL', { exact: true })).toBeVisible()
+  await expect(button).toHaveCount(0)
+})
+
+it('shows signed returns and pages closed trades without reloading quotes', async ({
+  page,
+}) => {
+  const portfolio = await openPortfolio(page)
   await expect(
     page.getByText('Virtual portfolio — no real assets or orders'),
   ).toBeVisible()
@@ -147,14 +204,14 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
   ).toBeDisabled()
   await page.getByRole('button', { name: 'Previous', exact: true }).click()
   await expect(page.getByText('SELL', { exact: true })).toBeVisible()
-  expect(reads).toBe(1)
+  expect(portfolio.reads).toBe(1)
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
   await expect(page.getByRole('button', { name: /Buy/i }).first()).toBeVisible()
-  premium = false
+  portfolio.downgrade()
   await page.reload()
   await expect(page.getByText('+20.00%', { exact: true })).toBeVisible()
   await expect(page.getByText('$87,500.00', { exact: true })).toBeVisible()

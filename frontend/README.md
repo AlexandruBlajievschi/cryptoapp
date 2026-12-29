@@ -343,6 +343,27 @@ Run `npm run test:e2e -- portfolio.spec.ts` from `frontend` for the desktop and
 mobile fixture checks without billing changes. The component suite covers
 plan changes while the page stays open and recovery after failed reads.
 
+## Export simulated transactions (CG-034.6)
+
+On `/portfolio`, confirmed Premium subscribers can select **Export CSV**
+beside **Transaction history**. The download contains the account's full
+simulated history, even from page two. Empty history produces a header only.
+Guests and Free users have no export button.
+
+1. With an existing local Premium test account, compare the transaction IDs
+   in `portfolio-transactions.csv` with that account's history across pages.
+   Check that another account's trades are absent.
+2. Throttle the network and double-click the button. Expect **Exporting…**
+   and a single `GET /api/portfolio/export.csv`. The app checks `/api/me`
+   before saving in case another tab changed accounts.
+3. Block `*/api/portfolio/export.csv` in DevTools. Check that the history
+   remains usable and no file appears. Unblock and select **Try again**.
+4. With local fixtures, return 401 to recheck the session or 403 to recheck
+   Premium access. Neither response downloads a file or repeats the export.
+   Sign in again if the session expired. Confirm a downgrade removes export.
+5. Run `npm run test:e2e -- portfolio.spec.ts` from `frontend` for desktop
+   and mobile checks of the filename, contents and recovery.
+
 ## Portfolio dashboard (CG-027)
 
 Start the current backend and frontend with `make up` and open

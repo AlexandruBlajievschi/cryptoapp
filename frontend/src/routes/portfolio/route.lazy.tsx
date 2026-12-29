@@ -19,6 +19,7 @@ import { SignInButton } from '../../components/AppHeader'
 import { TradeDialog, type TradeDraft } from './-TradeDialog'
 import { HoldingsTable, HistoryTable } from './-PortfolioTable'
 import { CostBasis, ProfitLossUsd } from './-PortfolioMetrics'
+import { ExportTransactions } from './-ExportTransactions'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { formatPriceUsd, formatUtcTimestamp } from '../../lib/marketFormat'
 import { HttpError } from '../../lib/http'
@@ -254,9 +255,12 @@ function AccountPortfolio({ userId }: { userId: string }) {
         </>
       )}
       <Paper withBorder radius="md">
-        <Title p="md" order={2} size="h3">
-          Transaction history
-        </Title>
+        <Group p="md" justify="space-between">
+          <Title order={2} size="h3">
+            Transaction history
+          </Title>
+          <ExportTransactions userId={userId} />
+        </Group>
         {history.isError ? (
           <Failure
             name="transaction history"

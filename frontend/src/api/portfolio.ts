@@ -1,6 +1,21 @@
 import { getJson, postJson, HttpError } from '../lib/http'
 import { antiforgeryHeaders, getCurrentUser } from './auth'
 
+export async function exportTransactions(signal: AbortSignal) {
+  const response = await fetch('/api/portfolio/export.csv', {
+    headers: { Accept: 'text/csv' },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+  })
+  if (!response.ok) throw new HttpError(response.status)
+  const type = response.headers.get('Content-Type')?.split(';')[0].trim()
+  if (response.status !== 200 || type?.toLowerCase() !== 'text/csv')
+    throw new Error('Expected a complete CSV response')
+
+  const file = await response.blob()
+  if (!file.size) throw new Error('Empty CSV response')
+  return file
+}
+
 export type Holding = {
   cmcCoinId: number
   name: string | null
