@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useLocation } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getEntitlements } from '../api/billing'
 import { HttpError } from './http'
@@ -8,14 +9,34 @@ type Confirmation = 'checking' | 'timeout' | 'finished'
 const pollInterval = 2_000
 const confirmationWindow = 30_000
 
-export function useEntitlements(checkoutSuccess = false) {
+export const EntitlementsContext = createContext<ReturnType<
+  typeof usePlanState
+> | null>(null)
+
+export function useEntitlements() {
+  const value = useContext(EntitlementsContext)
+  if (!value) throw new Error('Missing entitlement provider')
+  return value
+}
+
+export function usePlanState() {
+  const checkoutSuccess = useLocation({
+    select: ({ pathname, searchStr }) =>
+      pathname === '/premium' &&
+      new URLSearchParams(searchStr).get('checkout') === 'success',
+  })
   const session = useSession()
   const userId = session.isSuccess ? session.data?.id : undefined
   const client = useQueryClient()
   const [account, setAccount] = useState(userId)
+  const [wasSuccess, setWasSuccess] = useState(checkoutSuccess)
   const [phase, setPhase] = useState<Confirmation>(
     checkoutSuccess ? 'checking' : 'finished',
   )
+  if (wasSuccess !== checkoutSuccess) {
+    setWasSuccess(checkoutSuccess)
+    setPhase(checkoutSuccess ? 'checking' : 'finished')
+  }
   // A return belongs only to the first signed-in account on this visit.
   if (account !== userId) {
     setAccount(userId)
@@ -24,7 +45,8 @@ export function useEntitlements(checkoutSuccess = false) {
   const checking = phase === 'checking' && !!userId
   const deadline = useRef(0)
   const query = useQuery({
-    queryKey: ['entitlements', userId],
+    // A Checkout return needs a fresh result even when the header has a cached plan.
+    queryKey: ['entitlements', userId, checkoutSuccess],
     enabled: !!userId && phase !== 'timeout',
     gcTime: 0,
     retry: false,
@@ -74,12 +96,12 @@ export function useEntitlements(checkoutSuccess = false) {
     const timer = window.setTimeout(() => {
       setPhase('timeout')
       void client.cancelQueries({
-        queryKey: ['entitlements', userId],
+        queryKey: ['entitlements', userId, checkoutSuccess],
         exact: true,
       })
     }, confirmationWindow)
     return () => window.clearTimeout(timer)
-  }, [client, userId, waiting])
+  }, [client, userId, waiting, checkoutSuccess])
 
   return {
     session,

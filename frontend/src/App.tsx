@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Anchor, Box, Container } from '@mantine/core'
 import { Outlet } from '@tanstack/react-router'
 import { AppHeader } from './components/AppHeader'
+import { EntitlementsContext, usePlanState } from './lib/useEntitlements'
 import { shellColors } from './theme'
 
 function SkipLink() {
@@ -26,22 +27,25 @@ function SkipLink() {
 }
 
 function App() {
+  const plan = usePlanState()
   return (
-    <Box mih="100svh" c={shellColors.text}>
-      <SkipLink />
-      <AppHeader />
-      <Box
-        component="main"
-        id="main-content"
-        tabIndex={-1}
-        py={32}
-        style={{ overflowWrap: 'anywhere' }}
-      >
-        <Container>
-          <Outlet />
-        </Container>
+    <EntitlementsContext value={plan}>
+      <Box mih="100svh" c={shellColors.text}>
+        <SkipLink />
+        <AppHeader />
+        <Box
+          component="main"
+          id="main-content"
+          tabIndex={-1}
+          py={32}
+          style={{ overflowWrap: 'anywhere' }}
+        >
+          <Container>
+            <Outlet />
+          </Container>
+        </Box>
       </Box>
-    </Box>
+    </EntitlementsContext>
   )
 }
 

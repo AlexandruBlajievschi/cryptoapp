@@ -27,6 +27,8 @@ it('shows Checkout confirmation until the subscription is active', async ({
     }),
   )
   await page.goto('/premium?checkout=success')
+  const account = page.getByRole('link', { name: 'Account' })
+  await expect(account.locator('.tabler-icon-user')).toBeVisible()
   const pending = page.getByRole('status', {
     name: 'Confirming your Premium subscription',
   })
@@ -53,11 +55,20 @@ it('shows Checkout confirmation until the subscription is active', async ({
       .getByText(/Stripe Checkout uses test cards only/),
   ).toBeVisible()
   await expect(pending).toHaveCount(0)
+  await expect(account.locator('.tabler-icon-crown')).toBeInViewport()
+  await expect(account).toHaveAccessibleDescription('Premium')
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true)
+  await account.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(account).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL('/account')
+  await expect(account.locator('.tabler-icon-crown')).toBeVisible()
 })
 
 it('keeps the plan comparison readable and rechecks access at expiry', async ({
@@ -92,6 +103,8 @@ it('keeps the plan comparison readable and rechecks access at expiry', async ({
       .getByText('Current plan'),
   ).toBeVisible()
   await expect(page.getByText(/5 watchlists/)).toBeVisible()
+  const account = page.getByRole('link', { name: 'Account' })
+  await expect(account.locator('.tabler-icon-crown')).toBeVisible()
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -99,6 +112,7 @@ it('keeps the plan comparison readable and rechecks access at expiry', async ({
   ).toBe(true)
   active = false
   await page.clock.fastForward(16_000)
+  await expect(account.locator('.tabler-icon-user')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Upgrade to Premium' }),
   ).toBeVisible()

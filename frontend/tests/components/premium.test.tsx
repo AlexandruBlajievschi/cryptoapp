@@ -1,14 +1,14 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { jsonResponse, mockFetch, pendingResponse } from '../support/api'
+import {
+  freePlan as free,
+  jsonResponse,
+  mockFetch,
+  pendingResponse,
+} from '../support/api'
 import { renderPage } from '../support/renderPage'
 
-const free = {
-  plan: 'Free',
-  isPremium: false,
-  currentPeriodEndUtc: null,
-  cancelAtPeriodEnd: false,
-}
+const account = () => screen.getByRole('link', { name: 'Account' })
 const premium = {
   plan: 'Premium',
   isPremium: true,
@@ -47,6 +47,33 @@ function premiumCard() {
 }
 
 describe('Premium plans', () => {
+  it('clears the crown when switching accounts outside the Premium page', async () => {
+    const pending = pendingResponse()
+    signedIn(
+      undefined,
+      vi
+        .fn(() => pending.response)
+        .mockResolvedValueOnce(jsonResponse({ data: premium })),
+    )
+    const { queryClient } = await renderPage('/account')
+    await waitFor(() =>
+      expect(account()).toHaveAccessibleDescription('Premium'),
+    )
+    act(() => {
+      queryClient.setQueryData(['session'], {
+        id: 'bob',
+        email: 'bob@example.test',
+      })
+    })
+    await waitFor(() =>
+      expect(account()).not.toHaveAttribute('aria-description'),
+    )
+    expect(account()).toHaveAttribute('href', '/account')
+    pending.finish(jsonResponse({ data: free }))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(account()).not.toHaveAccessibleDescription('Premium')
+  })
+
   it('lets guests compare limits without requesting private data', async () => {
     const fetch = mockFetch()
     await renderPage('/premium')
@@ -78,12 +105,14 @@ describe('Premium plans', () => {
     signedIn(undefined, () => pending.response)
     await renderPage('/premium')
     expect(await screen.findByLabelText('Checking subscription')).toBeVisible()
+    expect(account()).not.toHaveAccessibleDescription('Premium')
     expect(screen.queryByText('Current plan')).toBeNull()
     expect(screen.queryByText('Upgrade to Premium')).toBeNull()
     pending.finish(
       jsonResponse({ data: { ...premium, cancelAtPeriodEnd: true } }),
     )
     await screen.findByText('Current plan')
+    expect(account()).toHaveAccessibleDescription('Premium')
     expect(premiumCard().getByText('Current plan')).toBeVisible()
     expect(screen.queryByText(/Access ends on/)).toBeNull()
     expect(screen.queryByText('Upgrade to Premium')).toBeNull()
@@ -101,9 +130,12 @@ describe('Premium plans', () => {
     expect(premiumCard().getByText('Current plan')).toBeVisible()
     void queryClient.invalidateQueries({ queryKey: ['entitlements'] })
     expect(await screen.findByLabelText('Checking subscription')).toBeVisible()
+    expect(account()).not.toHaveAccessibleDescription('Premium')
     expect(premiumCard().queryByText('Current plan')).toBeNull()
     pending.finish(jsonResponse({}, 503))
     const retry = await screen.findByText('Retry subscription check')
+    expect(account()).toHaveAttribute('href', '/account')
+    expect(account()).not.toHaveAccessibleDescription('Premium')
     expect(screen.queryByText('Current plan')).toBeNull()
     await user.click(retry)
     expect(await screen.findByText('Upgrade to Premium')).toBeVisible()
@@ -129,6 +161,7 @@ describe('Premium plans', () => {
       })
       expect(await screen.findByText('Upgrade to Premium')).toBeVisible()
       await act(async () => pending.finish(jsonResponse({ data: premium })))
+      expect(account()).not.toHaveAccessibleDescription('Premium')
       expect(premiumCard().queryByText('Current plan')).toBeNull()
       expect(screen.getByText('Upgrade to Premium')).toBeVisible()
     },
@@ -288,6 +321,7 @@ describe('Checkout confirmation', () => {
     await advance(1979)
     expect(load).toHaveBeenCalledTimes(1)
     await advance(30)
+    expect(account()).toHaveAccessibleDescription('Premium')
     expect(premiumCard().getByText('Current plan')).toBeVisible()
     await advance(31_000)
     expect(load).toHaveBeenCalledTimes(2)
@@ -302,7 +336,8 @@ describe('Checkout confirmation', () => {
     expect(load).toHaveBeenCalledTimes(15)
     await advance(100)
     const retry = screen.getByText('Check again')
-    await advance(5000)
+    await advance(65_000)
+    expect(account()).not.toHaveAccessibleDescription('Premium')
     expect(load).toHaveBeenCalledTimes(15)
     expect(screen.queryByText('Upgrade to Premium')).toBeNull()
     fireEvent.click(retry)

@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { sessionKey } from '../../src/lib/useSession'
-import { jsonResponse } from '../support/api'
+import { freePlan, jsonResponse } from '../support/api'
 import { renderPage } from '../support/renderPage'
 import { quiz } from '../support/quiz'
 
@@ -10,6 +10,8 @@ const lesson = { id: 4, title: 'Blockchain', slug: 'blockchain', sortOrder: 1 }
 it('discards private progress on account changes and logout', async () => {
   let id: string | null = 'A'
   vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
     if (url === '/api/me')
       return id ? jsonResponse({ data: { id } }) : jsonResponse({}, 401)
     if (url === '/api/learning/lessons') return jsonResponse({ data: [lesson] })
@@ -47,6 +49,8 @@ it('discards private progress on account changes and logout', async () => {
 it('refreshes quiz completion after an authenticated submission without reloading', async () => {
   let saved = false
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
     if (url === '/api/me') return jsonResponse({ data: { id: 'A' } })
     if (url === '/api/learning/lessons') return jsonResponse({ data: [lesson] })
     if (url === '/api/learning/quizzes/crypto-basics')

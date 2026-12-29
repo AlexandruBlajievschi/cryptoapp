@@ -7,6 +7,18 @@ export const it = base.extend<{ checkBrowserErrors: void }>({
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
       await page.route('**/api/me', (route) => route.fulfill({ status: 401 }))
+      await page.route('**/api/billing/entitlements', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              plan: 'Free',
+              isPremium: false,
+              currentPeriodEndUtc: null,
+              cancelAtPeriodEnd: false,
+            },
+          },
+        }),
+      )
       await runScenario()
       expect(
         errors,

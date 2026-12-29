@@ -14,9 +14,9 @@ import {
   Text,
   Tooltip,
 } from '@mantine/core'
-import { IconUser } from '@tabler/icons-react'
+import { IconCrown, IconUser } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
-import { useSession } from '../lib/useSession'
+import { useEntitlements } from '../lib/useEntitlements'
 import { shellColors } from '../theme'
 
 const AccountForm = lazy(async () => {
@@ -67,7 +67,8 @@ function Navigation({ onSelect }: { onSelect?: () => void }) {
 }
 
 function AccountLink() {
-  const session = useSession()
+  const { session, entitlements } = useEntitlements()
+  const premium = entitlements?.isPremium
   if (session.isPending)
     return (
       <Skeleton
@@ -80,16 +81,22 @@ function AccountLink() {
     )
   if (session.data)
     return (
-      <Tooltip label="My account" withArrow>
+      <Tooltip label={premium ? 'My Premium account' : 'My account'} withArrow>
         <ActionIcon
           aria-label="Account"
+          aria-description={premium ? 'Premium' : undefined}
           size={44}
           radius="xl"
           variant="light"
-          color="blue"
+          color={premium ? 'yellow' : 'blue'}
+          c={premium ? '#865900' : undefined}
           renderRoot={(props) => <Link {...props} to="/account" />}
         >
-          <IconUser size={22} stroke={1.8} aria-hidden />
+          {premium ? (
+            <IconCrown size={24} stroke={1.8} fill="#ffcc47" aria-hidden />
+          ) : (
+            <IconUser size={22} stroke={1.8} aria-hidden />
+          )}
         </ActionIcon>
       </Tooltip>
     )

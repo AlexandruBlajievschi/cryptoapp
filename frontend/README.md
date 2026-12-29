@@ -161,7 +161,7 @@ confirm that the old badge disappears. In browser developer tools, block
 `/api/billing/entitlements`, reload and check that neither a current plan
 nor an upgrade button appears. Unblock the request and retry.
 
-`useEntitlements` checks the signed-in account on mount, focus, reconnect
+The app shell checks the signed-in account on mount, focus, reconnect
 and every minute while visible, or sooner at the subscription end. During
 refresh it hides cached access. The comparison lists CG-033 benefits.
 The individual feature screens are tracked in CG-034.4 through CG-034.6.
@@ -187,6 +187,24 @@ the entitlement endpoint and no automatic Checkout POST.
 Open `/premium?checkout=cancel` on Free and Premium accounts. Check that the
 existing plan remains visible after verification. Only a deliberate upgrade
 click can start Checkout. Guests should see sign-in on either return URL.
+
+### Premium account icon (CG-034.3)
+
+The header and plan comparison share one entitlement check through
+`useEntitlements`. Guests make no entitlement request. The blue user icon
+keeps Account available while verification is pending or fails. A confirmed
+Premium plan shows a gold crown until the next refresh or expiry, including
+when cancellation is scheduled. Checkout confirmation uses the same check,
+so the header cannot restart polling after a timeout.
+
+On desktop and mobile, sign in with a Free account and then an existing
+Premium account. Check the icon on Home and Premium. Tab to Account and
+press Enter to open `/account`. Verify that the link keeps its name and
+has the description **Premium** only while the crown is visible. Block the
+entitlement request on Premium and reload. Check that the blue icon still
+opens Account. Unblock the request and retry on Premium. Sign out and
+confirm that **Sign in** replaces the crown. Switch to Free and check
+that the old crown never appears.
 
 ## Persistent frontend regression tests
 

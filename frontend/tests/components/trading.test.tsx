@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { jsonResponse, pendingResponse } from '../support/api'
+import { freePlan, jsonResponse, pendingResponse } from '../support/api'
 import { renderPage } from '../support/renderPage'
 
 const holding = {
@@ -22,6 +22,8 @@ async function arrange() {
     response: async () => jsonResponse({}, 409),
   }
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
     if (url === '/api/me') return jsonResponse({ data: { id: state.user } })
     if (url === '/api/auth/antiforgery')
       return jsonResponse({

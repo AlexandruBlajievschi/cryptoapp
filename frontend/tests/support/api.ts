@@ -1,6 +1,13 @@
 import { vi } from 'vitest'
 import { marketSentiment } from './coins'
 
+export const freePlan = {
+  plan: 'Free',
+  isPremium: false,
+  currentPeriodEndUtc: null,
+  cancelAtPeriodEnd: false,
+}
+
 export function mockFetch(
   loadSentiment = async () => jsonResponse({ data: marketSentiment }),
 ) {

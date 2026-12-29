@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { sessionKey } from '../../src/lib/useSession'
-import { jsonResponse, pendingResponse } from '../support/api'
+import { freePlan, jsonResponse, pendingResponse } from '../support/api'
 import { renderPage } from '../support/renderPage'
 
 const trade = {
@@ -26,6 +26,8 @@ function arrange() {
   }
   vi.stubGlobal('fetch', async (url: string) => {
     state.requests.push(url)
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
     if (url === '/api/me')
       return state.guest
         ? jsonResponse({}, 401)
@@ -126,9 +128,11 @@ it('loads history while waiting for the portfolio quote', async () => {
   vi.stubGlobal('fetch', async (url: string) =>
     url === '/api/me'
       ? jsonResponse({ data: { id: 'A' } })
-      : url === '/api/portfolio'
-        ? pending.response
-        : jsonResponse({ data: { page: 1, hasNext: false, items: [trade] } }),
+      : url === '/api/billing/entitlements'
+        ? jsonResponse({ data: freePlan })
+        : url === '/api/portfolio'
+          ? pending.response
+          : jsonResponse({ data: { page: 1, hasNext: false, items: [trade] } }),
   )
   await renderPage('/portfolio')
   expect(await screen.findByText('BUY')).toBeVisible()

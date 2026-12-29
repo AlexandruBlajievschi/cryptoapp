@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { sessionKey } from '../../src/lib/useSession'
-import { jsonResponse, pendingResponse } from '../support/api'
+import { freePlan, jsonResponse, pendingResponse } from '../support/api'
 import { bitcoin, litecoin } from '../support/coins'
 import { renderPage } from '../support/renderPage'
 
@@ -24,6 +24,8 @@ function arrange(coinIds: number[] = []) {
   }
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     state.requests.push(init.method + ' ' + url)
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
     if (url === '/api/me')
       return state.account
         ? jsonResponse({ data: { id: state.account } })
@@ -178,6 +180,8 @@ it('discards the previous account list on account changes and logout', async () 
 it('waits for membership before offering a save and keeps removal available at capacity', async () => {
   const pending = pendingResponse()
   vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
     if (url === '/api/me') return jsonResponse({ data: { id: 'A' } })
     if (url === '/api/market/coins/1') return jsonResponse({ data: bitcoin })
     if (url === '/api/watchlists') return pending.response

@@ -10,6 +10,7 @@ checks attribution, layout and independent recovery on desktop and mobile.
 
 | File                                 | What it checks                                                                                                                                                |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/premium.test.tsx` | Account icon during refresh, failure, account switches, late responses and Checkout confirmation. Browser checks in `../e2e/navigationAndLayout.spec.ts` and `../e2e/account.spec.ts` cover crown visibility, expiry, keyboard access and logout. |
 | `components/learning.test.tsx`       | Lesson loading, retries, empty lists, glossary search, unknown lessons and safe Markdown                                                                      |
 | `unit/learningApi.test.ts`           | Malformed responses and mismatched lesson slugs                                                                                                               |
 | `../e2e/learningJourney.spec.ts`     | Six lessons, navigation, direct reload, drawer scroll position and keyboard glossary lookup using the backend seed files as browser fixtures                  |

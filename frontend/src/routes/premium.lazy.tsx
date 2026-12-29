@@ -142,7 +142,7 @@ function Premium() {
 
 function PlanComparison({ result }: { result: string | null }) {
   const { session, entitlements, isError, retry, waiting, timedOut } =
-    useEntitlements(result === 'success')
+    useEntitlements()
   const successReturn = result === 'success'
   if (waiting || (successReturn && session.isPending)) {
     const label = waiting
