@@ -191,11 +191,18 @@ it('saves to a new list independently and keeps the default removable after down
   await expect(browse).toBeVisible()
   await selector.selectOption('7')
   await page.getByRole('link', { name: 'Bitcoin' }).click()
+  // Both routes have a Watchlist selector. Wait for the coin page to render.
+  const buy = button('Buy Bitcoin')
+  const sell = button('Sell Bitcoin')
+  await expect(buy).toBeVisible()
+  await expect(sell).toBeVisible()
   await selector.selectOption('8')
+  await expect(selector).toHaveValue('8')
+  await expect(button('Add to watchlist')).toBeVisible()
   const top = (control: Locator) =>
     control.evaluate((el) => el.getBoundingClientRect().top)
-  expect(await top(selector)).toBeCloseTo(await top(button('Buy Bitcoin')), 0)
-  expect(await top(selector)).toBeCloseTo(await top(button('Sell Bitcoin')), 0)
+  expect(await top(selector)).toBeCloseTo(await top(buy), 0)
+  expect(await top(selector)).toBeCloseTo(await top(sell), 0)
   await button('Add to watchlist').click()
   await expect(button('Remove from watchlist')).toBeVisible()
   expect(
