@@ -70,6 +70,12 @@ for preparation, revisions and resuming a reviewed plan.
 - Inspect the working tree and preserve unrelated edits. Follow existing
   feature patterns. Keep changes focused and introduce abstractions only
   when the current problem warrants them.
+- Prioritize readable, explicit and maintainable code. Keep related
+  behavior together, make business rules visible and introduce
+  abstractions only when they provide a concrete benefit.
+- Apply the [readability-first skill](.agents/skills/readability-first/SKILL.md)
+  when implementing features, fixing bugs or refactoring application
+  code. Preserve correctness and existing protections when simplifying.
 - Validate input and enforce ownership and Premium access on the server.
   Derive identity from authentication. A Checkout redirect cannot grant access.
 - Trades are simulated only. Use Stripe sandbox only. Never execute real
