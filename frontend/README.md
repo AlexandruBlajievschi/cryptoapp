@@ -364,6 +364,42 @@ for guests and account holders.
    resubmitting. During a price outage, wait for the provider to recover.
    Check the same flow at 320px width.
 
+## Premium watchlists (CG-034.4)
+
+Use a disposable local Premium account with a verified plan. Creating a list
+persists it and there is no delete-list action. Saving coins can use market
+provider quota. For an isolated browser run with fixtures, use
+`npm run test:e2e -- watchlist.spec.ts` from `frontend`.
+
+1. Open `/watchlist`. Choose **New watchlist**, enter **Research** and
+   select **Create**. Verify the empty list is selected. Try a blank name
+   and check that Create stays disabled. Names allow up to 100 characters.
+2. Follow **Browse market**, open Bitcoin and check the destination still
+   says Research. Save Bitcoin. Choose My Watchlist and save it there too.
+   Remove it from Research and confirm it remains in My Watchlist. Check
+   the list ID in each coin request in the browser Network panel.
+3. Reload. The default list opens and Research remains selectable. Repeat
+   on a narrow screen. Sign out and check a different account cannot see
+   these lists.
+4. With five lists including the default, New watchlist is disabled.
+   A list with 50 coins blocks another addition and still allows removal.
+   Check the Free account boundary at 10 using the steps below.
+5. For a UI-only downgrade check, start with 12 coins on the default list
+   and a coin on Research. In DevTools Network, override the response for
+   `/api/billing/entitlements` with the JSON below and reload. Extra lists
+   disappear. Expect 12 of 10 and working removals. At 10 a new coin is
+   still blocked. At 9 it can be added. Remove the override and reload.
+   Research and its saved coin should return. This changes only the
+   browser's plan response. Removals still change the local account.
+6. Block the entitlement request and reload. Verify extra lists are hidden.
+   Unblock it and choose **Retry plan check**. To verify actual server
+   enforcement without changing a subscription use the backend integration
+   test `PremiumLimitsAreAtomicAndDowngradePreservesLists`.
+
+```json
+{"data":{"plan":"Free","isPremium":false,"currentPeriodEndUtc":null,"cancelAtPeriodEnd":false}}
+```
+
 ## Watchlist (CG-021)
 
 Run `make up` from the repository root with the usual market API configuration. Use test accounts. Live saves validate the coin with CoinMarketCap and can use API quota.

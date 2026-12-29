@@ -16,6 +16,17 @@ function arrange(coinIds: number[] = []) {
   const state = {
     account: 'A' as string | null,
     coinIds,
+    premium: false,
+    planError: false,
+    planRequest: undefined as Promise<Response> | undefined,
+    createError: 0,
+    extra: [] as {
+      id: number
+      name: string
+      coinIds: number[]
+      isDefault: boolean
+      coinLimit: number
+    }[],
     failList: false,
     failQuote: false,
     failSnapshot: false,
@@ -24,14 +35,55 @@ function arrange(coinIds: number[] = []) {
   }
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     state.requests.push(init.method + ' ' + url)
+    if (url === '/api/billing/entitlements' && state.planRequest)
+      return state.planRequest
     if (url === '/api/billing/entitlements')
-      return jsonResponse({ data: freePlan })
+      return state.planError
+        ? jsonResponse({}, 503)
+        : jsonResponse({
+            data: state.premium
+              ? {
+                  plan: 'Premium',
+                  isPremium: true,
+                  currentPeriodEndUtc: '2099-01-01T00:00:00Z',
+                  cancelAtPeriodEnd: false,
+                }
+              : freePlan,
+          })
     if (url === '/api/me')
       return state.account
         ? jsonResponse({ data: { id: state.account } })
         : jsonResponse({}, 401)
-    if (url === '/api/watchlists')
-      return state.failList ? jsonResponse({}, 503) : list(state.coinIds)
+    if (url === '/api/watchlists') {
+      if (init.method === 'POST') {
+        expect(init.headers).toMatchObject({ 'X-Test': 'token' })
+        if (state.createError) return jsonResponse({}, state.createError)
+        const created = {
+          id: 8,
+          name: JSON.parse(String(init.body)).name,
+          coinIds: [],
+          coinLimit: 50,
+          isDefault: false,
+        }
+        state.extra.push(created)
+        return jsonResponse({ data: created }, 201)
+      }
+      if (state.failList) return jsonResponse({}, 503)
+      if (state.premium)
+        return jsonResponse({
+          data: [
+            {
+              id: 7,
+              name: 'My Watchlist',
+              coinIds: state.coinIds,
+              coinLimit: 50,
+              isDefault: true,
+            },
+            ...state.extra,
+          ],
+        })
+      return list(state.coinIds)
+    }
     if (url === '/api/auth/antiforgery')
       return jsonResponse({
         data: { headerName: 'X-Test', requestToken: 'token' },
@@ -165,7 +217,9 @@ it('discards the previous account list on account changes and logout', async () 
   expect(await screen.findByText('Your watchlist is empty')).toBeVisible()
   expect(screen.queryByText('Bitcoin')).toBeNull()
   await waitFor(() =>
-    expect(queryClient.getQueryData(['watchlist', 'A'])).toBeUndefined(),
+    expect(
+      queryClient.getQueryData(['watchlist', 'A', 'Free']),
+    ).toBeUndefined(),
   )
   state.account = null
   await act(async () => {
@@ -173,7 +227,9 @@ it('discards the previous account list on account changes and logout', async () 
   })
   expect(await screen.findByText('Sign in to view watchlist')).toBeVisible()
   await waitFor(() =>
-    expect(queryClient.getQueryData(['watchlist', 'B'])).toBeUndefined(),
+    expect(
+      queryClient.getQueryData(['watchlist', 'B', 'Free']),
+    ).toBeUndefined(),
   )
 })
 
@@ -196,4 +252,150 @@ it('waits for membership before offering a save and keeps removal available at c
   expect(
     await screen.findByRole('button', { name: 'Remove from watchlist' }),
   ).toBeEnabled()
+})
+
+it('creates and selects a trimmed list and restores it after downgrade', async () => {
+  const state = arrange([1])
+  state.premium = true
+  const { user, queryClient } = await renderPage('/watchlist')
+  await user.click(await screen.findByRole('button', { name: 'New watchlist' }))
+  const create = await screen.findByRole('button', { name: 'Create' })
+  expect(create).toBeDisabled()
+  await user.type(screen.getByLabelText(/Watchlist name/), '  Savings  ')
+  await user.click(create)
+  expect(await screen.findByRole('heading', { name: 'Savings' })).toBeVisible()
+  expect(screen.getByText('Your watchlist is empty')).toBeVisible()
+  async function switchPlan(premium: boolean) {
+    state.premium = premium
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['entitlements'] })
+    })
+  }
+  await switchPlan(false)
+  expect(await screen.findByText('1 of 10 coins saved')).toBeVisible()
+  expect(screen.queryByText('Savings')).toBeNull()
+  await switchPlan(true)
+  expect(await screen.findByRole('combobox')).toHaveValue('7')
+  expect(screen.getByRole('option', { name: 'Savings' })).toBeInTheDocument()
+})
+
+it('allows removal above the Free limit and blocks additions until below ten', async () => {
+  const state = arrange(Array.from({ length: 12 }, (_, i) => i + 1))
+  const { user, queryClient } = await renderPage('/coins/1')
+  await user.click(
+    await screen.findByRole('button', { name: 'Remove from watchlist' }),
+  )
+  expect(await screen.findByText(/11\/10/)).toBeVisible()
+  for (const count of [10, 9]) {
+    state.coinIds = state.coinIds.slice(0, count)
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['watchlist'] })
+    })
+    if (count === 10) expect(await screen.findByText(/10\/10/)).toBeVisible()
+  }
+  expect(
+    await screen.findByRole('button', { name: 'Add to watchlist' }),
+  ).toBeEnabled()
+})
+
+it('keeps Premium controls hidden when verification fails and supports retry', async () => {
+  const state = arrange()
+  state.premium = true
+  state.planError = true
+  const { user } = await renderPage('/watchlist')
+  const retry = await screen.findByRole('button', { name: 'Retry plan check' })
+  expect(screen.queryByText('New watchlist')).toBeNull()
+  state.planError = false
+  await user.click(retry)
+  expect(await screen.findByText('New watchlist')).toBeVisible()
+})
+
+it('reports a server conflict when another tab creates the fifth list', async () => {
+  const state = arrange()
+  state.premium = true
+  state.createError = 409
+  const { user } = await renderPage('/watchlist')
+  await user.click(await screen.findByText('New watchlist'))
+  await user.type(await screen.findByLabelText(/Watchlist name/), 'Savings')
+  state.extra = Array.from({ length: 4 }, (_, i) => ({
+    id: 8 + i,
+    name: 'List ' + i,
+    coinIds: [],
+    isDefault: false,
+    coinLimit: 50,
+  }))
+  await user.click(screen.getByRole('button', { name: 'Create' }))
+  expect(await screen.findByText(/up to five watchlists/)).toBeVisible()
+  await user.click(screen.getByText('Cancel'))
+  await waitFor(() =>
+    expect(screen.getByText('New watchlist').closest('button')).toBeDisabled(),
+  )
+})
+
+it('enforces Premium capacity independently for each list', async () => {
+  const state = arrange([1])
+  state.premium = true
+  state.extra = [
+    {
+      id: 8,
+      name: 'Other',
+      coinIds: Array.from({ length: 50 }, (_, i) => i + 2),
+      isDefault: false,
+      coinLimit: 50,
+    },
+  ]
+  const { user } = await renderPage('/coins/1')
+  await user.selectOptions(await screen.findByRole('combobox'), '8')
+  expect(await screen.findByText(/50\/50/)).toBeVisible()
+  await user.selectOptions(screen.getByRole('combobox'), '7')
+  expect(
+    screen.getByRole('button', { name: 'Remove from watchlist' }),
+  ).toBeEnabled()
+})
+
+it('never switches a coin action to the default list during a pending plan refresh', async () => {
+  const state = arrange([1])
+  state.premium = true
+  state.extra = [
+    { id: 8, name: 'Other', coinIds: [], isDefault: false, coinLimit: 50 },
+  ]
+  const { user, queryClient } = await renderPage('/coins/1')
+  await user.selectOptions(await screen.findByRole('combobox'), '8')
+  const pending = pendingResponse()
+  state.planRequest = pending.response
+  act(() => {
+    void queryClient.invalidateQueries({ queryKey: ['entitlements'] })
+  })
+  expect(
+    await screen.findByRole('status', { name: 'Checking watchlist' }),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Remove from watchlist' }),
+  ).toBeNull()
+  pending.finish(
+    jsonResponse({
+      data: {
+        isPremium: true,
+        plan: 'Premium',
+        currentPeriodEndUtc: '2099-01-01T00:00:00Z',
+        cancelAtPeriodEnd: false,
+      },
+    }),
+  )
+  expect(await screen.findByRole('combobox')).toHaveValue('8')
+  expect(screen.getByRole('button', { name: 'Add to watchlist' })).toBeEnabled()
+})
+
+it('explains a denied creation after the server switches the account to Free', async () => {
+  const state = arrange()
+  state.premium = true
+  state.createError = 403
+  const { user } = await renderPage('/watchlist')
+  await user.click(await screen.findByText('New watchlist'))
+  await user.type(await screen.findByLabelText(/Watchlist name/), 'Research')
+  state.premium = false
+  await user.click(screen.getByRole('button', { name: 'Create' }))
+  expect(await screen.findByText(/Premium access is required/)).toBeVisible()
+  expect(await screen.findByText('0 of 10 coins saved')).toBeVisible()
+  expect(screen.queryByText('New watchlist')).toBeNull()
 })

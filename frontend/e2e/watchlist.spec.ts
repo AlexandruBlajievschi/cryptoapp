@@ -106,3 +106,114 @@ it('signs in on a coin, saves it, reloads the list and removes it', async ({
   ).toHaveAttribute('href', '/dashboard')
   expect(await fits()).toBe(true)
 })
+
+it('saves to a new list independently and keeps the default removable after downgrade', async ({
+  page,
+}) => {
+  await arrangeMarketApi(page)
+  let premium = true
+  const main = {
+    id: 7,
+    name: 'My Watchlist',
+    isDefault: true,
+    coinLimit: 50,
+    coinIds: [1],
+  }
+  const extra = {
+    id: 8,
+    name: 'Savings',
+    isDefault: false,
+    coinLimit: 50,
+    coinIds: [] as number[],
+  }
+  let created = false
+  await page.route('**/api/me', (r) =>
+    r.fulfill({ json: { data: { id: 'A' } } }),
+  )
+  await page.route('**/api/billing/entitlements', (r) =>
+    r.fulfill({
+      json: {
+        data: {
+          plan: premium ? 'Premium' : 'Free',
+          isPremium: premium,
+          currentPeriodEndUtc: premium ? '2099-01-01T00:00:00Z' : null,
+          cancelAtPeriodEnd: false,
+        },
+      },
+    }),
+  )
+  await page.route('**/api/auth/antiforgery', (r) =>
+    r.fulfill({
+      json: { data: { headerName: 'X-Test', requestToken: 'token' } },
+    }),
+  )
+  await page.route('**/api/watchlists', (r) => {
+    if (r.request().method() === 'POST') {
+      expect(r.request().postDataJSON()).toEqual({ name: 'Savings' })
+      created = true
+      return r.fulfill({ status: 201, json: { data: extra } })
+    }
+    return r.fulfill({
+      json: {
+        data:
+          premium && created
+            ? [main, extra]
+            : [{ ...main, coinLimit: premium ? 50 : 10 }],
+      },
+    })
+  })
+  await page.route('**/api/watchlists/8/coins', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ cmcCoinId: 1 })
+    extra.coinIds = [1]
+    return r.fulfill({ status: 201, json: { data: { cmcCoinId: 1 } } })
+  })
+  for (const list of [main, extra]) {
+    await page.route('**/api/watchlists/' + list.id + '/coins/1', (r) => {
+      expect(r.request().method()).toBe('DELETE')
+      list.coinIds = []
+      return r.fulfill({ status: 204 })
+    })
+  }
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true })
+  const selector = page.getByRole('combobox', { name: 'Watchlist' })
+  await page.goto('/watchlist')
+  const browse = page.getByRole('link', { name: 'Browse market' })
+  await expect(page.getByText('1 of 50 coins saved')).toBeVisible()
+  await expect(browse).toHaveCount(0)
+  await expect(
+    button('New watchlist').locator('svg.tabler-icon-plus'),
+  ).toBeVisible()
+  await button('New watchlist').click()
+  await page.getByLabel(/Watchlist name/).fill('Savings')
+  await button('Create').click()
+  await expect(selector).toHaveValue('8')
+  await expect(browse).toBeVisible()
+  await selector.selectOption('7')
+  await page.getByRole('link', { name: 'Bitcoin' }).click()
+  await selector.selectOption('8')
+  const top = (control: Locator) =>
+    control.evaluate((el) => el.getBoundingClientRect().top)
+  expect(await top(selector)).toBeCloseTo(await top(button('Buy Bitcoin')), 0)
+  expect(await top(selector)).toBeCloseTo(await top(button('Sell Bitcoin')), 0)
+  await button('Add to watchlist').click()
+  await expect(button('Remove from watchlist')).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  const menu = button('Open navigation')
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('link', { name: 'Watchlist', exact: true }).click()
+  await expect(selector).toHaveValue('8')
+  await button('Remove Bitcoin from watchlist').click()
+  await expect(page.getByText('Your watchlist is empty')).toBeVisible()
+  expect(main.coinIds).toEqual([1])
+  premium = false
+  await page.reload()
+  await expect(page.getByText('1 of 10 coins saved')).toBeVisible()
+  await expect(selector).toHaveCount(0)
+  await button('Remove Bitcoin from watchlist').click()
+  await expect(page.getByText('Your watchlist is empty')).toBeVisible()
+})

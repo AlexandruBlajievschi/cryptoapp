@@ -105,6 +105,8 @@ export function usePlanState() {
 
   return {
     session,
+    // Stable during refetches. Only entitlements below can authorize UI actions.
+    planCacheKey: query.data?.plan,
     entitlements:
       confirmed && (phase === 'finished' || active) ? query.data : undefined,
     waiting,

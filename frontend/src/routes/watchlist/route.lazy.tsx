@@ -17,24 +17,25 @@ import {
   Title,
 } from '@mantine/core'
 import { IconArrowRight, IconStar, IconTrash } from '@tabler/icons-react'
-import { getMarketCoin } from '../api/getMarketCoin'
-import { getMarketCoins } from '../api/getMarketCoins'
-import { SignInButton } from '../components/AppHeader'
-import { MarketFooter } from '../components/MarketFooter'
+import { getMarketCoin } from '../../api/getMarketCoin'
+import { getMarketCoins } from '../../api/getMarketCoins'
+import { SignInButton } from '../../components/AppHeader'
+import { MarketFooter } from '../../components/MarketFooter'
 import {
   formatPercentChange,
   formatPriceUsd,
   formatUtcTimestamp,
-} from '../lib/marketFormat'
-import { useWatchlist } from '../lib/useWatchlist'
+} from '../../lib/marketFormat'
+import { CreateWatchlist, WatchlistSelector } from './-WatchlistControls'
+import { useWatchlist } from './-useWatchlist'
 
 export const Route = createLazyFileRoute('/watchlist')({
   component: Watchlist,
 })
 
 function Watchlist() {
-  const { session, watchlist, list, full, message, pending, change } =
-    useWatchlist()
+  const state = useWatchlist()
+  const { session, watchlist, list, full, message, pending, change } = state
   const failed = session.isError
     ? session
     : watchlist.isError
@@ -52,20 +53,27 @@ function Watchlist() {
           <Title order={1} fz={{ base: 28, sm: 36 }} lts={-1}>
             {list?.name ?? 'My Watchlist'}
           </Title>
+          {list && (
+            <Stack gap={6} mt={4} w={220} maw="100%">
+              <Text size="sm" fw={600} aria-live="polite">
+                {list.coinIds.length} of {list.coinLimit} coins saved
+              </Text>
+              <Progress
+                aria-label="Watchlist capacity"
+                color={full ? 'orange.8' : 'teal.8'}
+                value={Math.min(
+                  100,
+                  (100 * list.coinIds.length) / list.coinLimit,
+                )}
+              />
+            </Stack>
+          )}
         </Stack>
-        {list && (
-          <Stack gap={6} miw={150}>
-            <Text size="sm" fw={600} aria-live="polite">
-              {list.coinIds.length} of {list.coinLimit} coins saved
-            </Text>
-            <Progress
-              aria-label="Watchlist capacity"
-              color={full ? 'orange.8' : 'teal.8'}
-              value={(100 * list.coinIds.length) / list.coinLimit}
-            />
-          </Stack>
+        {session.data && !failed && (
+          <CreateWatchlist key={session.data.id} state={state} />
         )}
       </Group>
+      {session.data && !failed && <WatchlistSelector state={state} manage />}
       {failed ? (
         <Alert
           color="red"
@@ -118,7 +126,9 @@ function Watchlist() {
         <>
           {full && (
             <Alert color="orange" title="Watchlist full">
-              Remove a coin to make room for another.
+              {list.coinIds.length > list.coinLimit
+                ? 'Your Free plan allows 10 coins. Remove coins until fewer than 10 remain to add another.'
+                : 'Remove a coin to make room for another.'}
             </Alert>
           )}
           {message && <Alert color="red">{message}</Alert>}
@@ -170,7 +180,7 @@ function SavedQuotes({
       ? snapshot.data.map((coin) => [coin.id, coin])
       : [],
   )
-  // A failed listing should not trigger a burst of up to ten detail requests.
+  // A failed listing should not trigger a burst of up to 50 detail requests.
   const fallbackIds = multiple
     ? snapshot.isSuccess
       ? ids.filter((id) => !listed.has(id))
@@ -191,9 +201,6 @@ function SavedQuotes({
 
   return (
     <Paper withBorder radius="md">
-      <Group p="md" justify="space-between">
-        <BrowseMarket />
-      </Group>
       {multiple && snapshot.isError && (
         <Alert color="red" radius={0} title="Could not load prices">
           <Button
@@ -205,7 +212,7 @@ function SavedQuotes({
         </Alert>
       )}
       <Stack gap={0} role="list">
-        {ids.map((id) => {
+        {ids.map((id, index) => {
           const detail = details[fallbackIds.indexOf(id)]
           const coin = detail?.isError
             ? undefined
@@ -214,7 +221,7 @@ function SavedQuotes({
           const name = coin?.name ?? 'Coin #' + id
           return (
             <Stack key={id} role="listitem" gap={0}>
-              <Divider />
+              {index > 0 && <Divider />}
               <Grid align="center" p="md" gap="sm">
                 <Grid.Col span="auto" miw={0}>
                   <Stack gap={3}>

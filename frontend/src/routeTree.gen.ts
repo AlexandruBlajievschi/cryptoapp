@@ -17,7 +17,7 @@ const AccountRouteLazyRouteImport = createFileRoute('/account')()
 const DashboardRouteLazyRouteImport = createFileRoute('/dashboard')()
 const PortfolioLazyRouteImport = createFileRoute('/portfolio')()
 const PremiumLazyRouteImport = createFileRoute('/premium')()
-const WatchlistLazyRouteImport = createFileRoute('/watchlist')()
+const WatchlistRouteLazyRouteImport = createFileRoute('/watchlist')()
 const CoinsIdRouteLazyRouteImport = createFileRoute('/coins/$id')()
 const LearnIndexLazyRouteImport = createFileRoute('/learn/')()
 const LearnSlugRouteLazyRouteImport = createFileRoute('/learn/$slug')()
@@ -49,11 +49,13 @@ const PremiumLazyRoute = PremiumLazyRouteImport.update({
   path: '/premium',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/premium.lazy').then((d) => d.Route))
-const WatchlistLazyRoute = WatchlistLazyRouteImport.update({
+const WatchlistRouteLazyRoute = WatchlistRouteLazyRouteImport.update({
   id: '/watchlist',
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/watchlist.lazy').then((d) => d.Route))
+} as any).lazy(() =>
+  import('./routes/watchlist/route.lazy').then((d) => d.Route),
+)
 const CoinsIdRouteLazyRoute = CoinsIdRouteLazyRouteImport.update({
   id: '/coins/$id',
   path: '/coins/$id',
@@ -78,9 +80,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexLazyRoute
   '/account': typeof AccountRouteLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
+  '/watchlist': typeof WatchlistRouteLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
-  '/watchlist': typeof WatchlistLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
   '/learn/$slug': typeof LearnSlugRouteLazyRoute
   '/learn/': typeof LearnIndexLazyRoute
@@ -89,9 +91,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexLazyRoute
   '/account': typeof AccountRouteLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
+  '/watchlist': typeof WatchlistRouteLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
-  '/watchlist': typeof WatchlistLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
   '/learn/$slug': typeof LearnSlugRouteLazyRoute
   '/learn': typeof LearnIndexLazyRoute
@@ -101,9 +103,9 @@ export interface FileRoutesById {
   '/': typeof IndexLazyRoute
   '/account': typeof AccountRouteLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
+  '/watchlist': typeof WatchlistRouteLazyRoute
   '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
-  '/watchlist': typeof WatchlistLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
   '/learn/$slug': typeof LearnSlugRouteLazyRoute
   '/learn/': typeof LearnIndexLazyRoute
@@ -114,9 +116,9 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
+    | '/watchlist'
     | '/portfolio'
     | '/premium'
-    | '/watchlist'
     | '/coins/$id'
     | '/learn/$slug'
     | '/learn/'
@@ -125,9 +127,9 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
+    | '/watchlist'
     | '/portfolio'
     | '/premium'
-    | '/watchlist'
     | '/coins/$id'
     | '/learn/$slug'
     | '/learn'
@@ -136,9 +138,9 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
+    | '/watchlist'
     | '/portfolio'
     | '/premium'
-    | '/watchlist'
     | '/coins/$id'
     | '/learn/$slug'
     | '/learn/'
@@ -148,9 +150,9 @@ export interface RootRouteChildren {
   IndexLazyRoute: typeof IndexLazyRoute
   AccountRouteLazyRoute: typeof AccountRouteLazyRoute
   DashboardRouteLazyRoute: typeof DashboardRouteLazyRoute
+  WatchlistRouteLazyRoute: typeof WatchlistRouteLazyRoute
   PortfolioLazyRoute: typeof PortfolioLazyRoute
   PremiumLazyRoute: typeof PremiumLazyRoute
-  WatchlistLazyRoute: typeof WatchlistLazyRoute
   CoinsIdRouteLazyRoute: typeof CoinsIdRouteLazyRoute
   LearnSlugRouteLazyRoute: typeof LearnSlugRouteLazyRoute
   LearnIndexLazyRoute: typeof LearnIndexLazyRoute
@@ -197,7 +199,7 @@ declare module '@tanstack/react-router' {
       id: '/watchlist'
       path: '/watchlist'
       fullPath: '/watchlist'
-      preLoaderRoute: typeof WatchlistLazyRouteImport
+      preLoaderRoute: typeof WatchlistRouteLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/coins/$id': {
@@ -228,9 +230,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexLazyRoute: IndexLazyRoute,
   AccountRouteLazyRoute: AccountRouteLazyRoute,
   DashboardRouteLazyRoute: DashboardRouteLazyRoute,
+  WatchlistRouteLazyRoute: WatchlistRouteLazyRoute,
   PortfolioLazyRoute: PortfolioLazyRoute,
   PremiumLazyRoute: PremiumLazyRoute,
-  WatchlistLazyRoute: WatchlistLazyRoute,
   CoinsIdRouteLazyRoute: CoinsIdRouteLazyRoute,
   LearnSlugRouteLazyRoute: LearnSlugRouteLazyRoute,
   LearnIndexLazyRoute: LearnIndexLazyRoute,
