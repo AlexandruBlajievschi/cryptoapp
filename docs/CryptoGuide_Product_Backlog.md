@@ -639,6 +639,15 @@ Continue with CG-034.2 after merge.
 - AC: Confirmed subscribers can download only their own transactions. Show progress and prevent duplicate downloads.
 - AC: Handle expired sessions, forbidden requests and network errors without saving an error response as a CSV. Allow recovery.
 
+**CG-034.7 — Prevent Premium UI flicker and reduce entitlement requests (S, M)**
+- Status: Backlog. Depends on CG-032, CG-034.1, CG-034.2 and CG-034.3.
+- The crown can briefly switch to the Free icon and the plan comparison can disappear while the same account refreshes its session or entitlements. Keep display continuity separate from authorization.
+- AC: Load entitlements on sign-in and browser reload. A reload after a server-confirmed downgrade shows Free. Avoid routine minute-by-minute entitlement polling and redundant checks on navigation, focus, reconnect or same-account session refresh. Preserve session validation and bounded Checkout confirmation and retry.
+- AC: Keep the same account's last verified, unexpired crown and plan display stable during background checks. Do not treat query staleness alone as a downgrade. Never carry Premium across logout, session loss or account switches. Ignore late responses from the previous account.
+- AC: Keep Premium actions server-authorized. On a Premium access denial, hide affected features and refresh entitlements once if the response lacks the current plan. Handle session expiry separately. Never replay a rejected action automatically or infer a downgrade from an unrelated error.
+- AC: Remove Premium on confirmed downgrade or known expiry. Recheck at the period boundary to detect renewal. Preserve Free functionality and offer retry on verification failure. Cached display state and Checkout URLs cannot unlock protected data or actions.
+- AC: Use delayed fixtures, fake timers and desktop/mobile browser tests to verify request counts and unchanged icon and plan display throughout same-account refreshes. Cover reload, denial, expiry, renewal, account changes and Checkout timeout. Document manual checks using the Network panel.
+
 **CG-035 — Integrate Stripe Customer Portal (S, M)**
 - AC: Authenticated user can launch hosted portal only for their own Stripe Customer.
 - AC: Cancellation/update in sandbox is reflected after webhook processing; a billing error leaves basic app available.
