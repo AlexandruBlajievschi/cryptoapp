@@ -689,6 +689,15 @@ The live CoinMarketCap check encountered HTTP 429.
 - AC: Out-of-order subscription events cannot incorrectly leave a cancelled user Premium; authoritative Stripe status can be reconciled when necessary.
 - AC: Transient Stripe failures do not corrupt entitlements or remove unrelated Free app access.
 
+**CG-041.1 — Reconcile Stripe subscriptions after missed webhooks (M, M)**
+- Status: Backlog. Depends on CG-031 and CG-032. Covers missed deliveries under CG-041.
+- A cancellation while the API or local listener is offline can leave a stored subscription active. Rechecking local entitlements alone cannot repair it.
+- AC: After service resumes, automatically reconcile known subscriptions against Stripe sandbox within a documented time bound, even if no further webhook arrives. Keep normal entitlement reads local and bound provider traffic.
+- AC: Verify subscription, customer, account and configured product/price before applying changes. Immediate cancellation removes that subscription's access. Scheduled cancellation retains access until expiry. Preserve other valid subscriptions and account isolation.
+- AC: Reuse the webhook synchronization rules. Repeat runs and concurrent, duplicate or late webhooks converge on current Stripe state without duplicate effects. Never create or cancel a Stripe subscription during recovery.
+- AC: On timeouts, rate limits, invalid responses or ownership mismatches, preserve verified state and enforce expiry. Keep Free features available, bound retries and expose unresolved failures without secrets or personal data.
+- AC: Use fake Stripe responses and PostgreSQL tests to reproduce missed cancellation, recovery, races and failure paths. Document how to verify recovery and diagnose a stale entitlement without editing database rows.
+
 **CG-042 — Conduct failure-injection exercise (S, M)**
 - AC: Simulate no internet, 429, 500, timeout, corrupted JSON, Stripe webhook replay and DB interruption.
 - AC: Record observed API response, frontend message, logs and whether core features remain operational; fix at least two uncovered defects.
