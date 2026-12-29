@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import { Anchor, Badge, Group, Text } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
-import type { Holding, Trade } from '../api/portfolio'
+import type { Holding, Trade } from '../../api/portfolio'
 import {
   formatPriceUsd,
   formatFullPercentChange,
   formatUtcTimestamp,
-} from '../lib/marketFormat'
-import { TradeButtons, type TradeDraft } from './TradeDialog'
-import classes from './PortfolioTable.module.css'
+} from '../../lib/marketFormat'
+import { TradeButtons, type TradeDraft } from './-TradeDialog'
+import classes from './-PortfolioTable.module.css'
+import { CostBasis, ProfitLossUsd } from './-PortfolioMetrics'
 
 const quantity = new Intl.NumberFormat('en-US', { maximumFractionDigits: 16 })
 const usd = (value: number | null) =>
@@ -103,11 +104,19 @@ function PortfolioTable({
   )
 }
 
+function allocationLabel(percent?: number) {
+  if (percent === undefined) return 'Unavailable'
+  if (percent > 0 && percent < 0.005) return '<0.01%'
+  return percent.toFixed(2) + '%'
+}
+
 export function HoldingsTable({
   holdings,
+  showAnalytics,
   onTrade,
 }: {
   holdings: Holding[]
+  showAnalytics: boolean
   onTrade: (draft: TradeDraft) => void
 }) {
   return (
@@ -130,9 +139,30 @@ export function HoldingsTable({
             <Coin key="coin" id={h.cmcCoinId} holding={h} />,
             quantity.format(h.quantity),
             usd(h.currentPriceUsd),
-            usd(h.averageBuyPriceUsd),
-            <strong key="value">{usd(h.currentValueUsd)}</strong>,
-            <ReturnPercent key="pnl" value={h.unrealizedPnlPercent} />,
+            <div key="average">
+              {usd(h.averageBuyPriceUsd)}
+              {showAnalytics && (
+                <Text size="xs" c="gray.7" mt={4}>
+                  Basis <CostBasis value={h.costBasisUsd} />
+                </Text>
+              )}
+            </div>,
+            <div key="value">
+              <strong>{usd(h.currentValueUsd)}</strong>
+              {showAnalytics && (
+                <Text size="xs" c="gray.7" mt={4}>
+                  Allocation {allocationLabel(h.allocationPercent)}
+                </Text>
+              )}
+            </div>,
+            <div key="pnl">
+              <ReturnPercent value={h.unrealizedPnlPercent} />
+              {showAnalytics && (
+                <Text size="xs" mt={4}>
+                  USD <ProfitLossUsd value={h.unrealizedPnlUsd} />
+                </Text>
+              )}
+            </div>,
             currentPriceUsd !== null &&
             currentPriceUsd > 0 &&
             name &&

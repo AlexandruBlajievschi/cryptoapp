@@ -12,12 +12,12 @@ import {
 } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { submitTrade, type Trade } from '../api/portfolio'
-import type { MarketCoin } from '../types/market'
-import { formatPriceUsd, formatUtcTimestamp } from '../lib/marketFormat'
-import { HttpError } from '../lib/http'
-import { sessionKey, useSession } from '../lib/useSession'
-import { SignInButton } from './AppHeader'
+import { submitTrade, type Trade } from '../../api/portfolio'
+import type { MarketCoin } from '../../types/market'
+import { formatPriceUsd, formatUtcTimestamp } from '../../lib/marketFormat'
+import { HttpError } from '../../lib/http'
+import { sessionKey, useSession } from '../../lib/useSession'
+import { SignInButton } from '../../components/AppHeader'
 
 export type TradeDraft = {
   id: number

@@ -15,7 +15,7 @@ import {
   Title,
 } from '@mantine/core'
 import { MarketFooter } from '../../../components/MarketFooter'
-import { CoinTrading } from '../../../components/TradeDialog'
+import { CoinTrading } from '../../portfolio/-TradeDialog'
 import { WatchlistButton } from '../../watchlist/-WatchlistButton'
 import { getMarketCoin } from '../../../api/getMarketCoin'
 import { HttpError } from '../../../lib/http'

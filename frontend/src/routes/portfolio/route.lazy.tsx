@@ -14,13 +14,15 @@ import {
   Title,
 } from '@mantine/core'
 import { IconRefresh, IconWallet, IconInfoCircle } from '@tabler/icons-react'
-import { getHistory, getPortfolio } from '../api/portfolio'
-import { SignInButton } from '../components/AppHeader'
-import { TradeDialog, type TradeDraft } from '../components/TradeDialog'
-import { HoldingsTable, HistoryTable } from '../components/PortfolioTable'
-import { formatPriceUsd, formatUtcTimestamp } from '../lib/marketFormat'
-import { HttpError } from '../lib/http'
-import { sessionKey, useSession } from '../lib/useSession'
+import { getHistory, getPortfolio } from '../../api/portfolio'
+import { SignInButton } from '../../components/AppHeader'
+import { TradeDialog, type TradeDraft } from './-TradeDialog'
+import { HoldingsTable, HistoryTable } from './-PortfolioTable'
+import { CostBasis, ProfitLossUsd } from './-PortfolioMetrics'
+import { useEntitlements } from '../../lib/useEntitlements'
+import { formatPriceUsd, formatUtcTimestamp } from '../../lib/marketFormat'
+import { HttpError } from '../../lib/http'
+import { sessionKey, useSession } from '../../lib/useSession'
 
 export const Route = createLazyFileRoute('/portfolio')({ component: Portfolio })
 
@@ -79,6 +81,7 @@ function Portfolio() {
 }
 
 function AccountPortfolio({ userId }: { userId: string }) {
+  const { entitlements, planCacheKey, isError: planFailed } = useEntitlements()
   const [page, setPage] = useState(1)
   const [draft, setDraft] = useState<TradeDraft | null>(null)
   const client = useQueryClient()
@@ -102,7 +105,8 @@ function AccountPortfolio({ userId }: { userId: string }) {
   }
   const portfolio = useQuery({
     ...options,
-    queryKey: ['portfolio', userId, 'holdings'],
+    queryKey: ['portfolio', userId, 'holdings', planCacheKey],
+    enabled: planCacheKey !== undefined || planFailed,
     queryFn: ({ signal }) => read(signal, () => getPortfolio(signal)),
   })
   const history = useQuery({
@@ -111,6 +115,9 @@ function AccountPortfolio({ userId }: { userId: string }) {
     queryFn: ({ signal }) => read(signal, () => getHistory(page, signal)),
   })
   const data = portfolio.data
+  // The API always supplies a basis (even zero) for a Premium portfolio.
+  const showAnalytics =
+    entitlements?.isPremium === true && data?.totalCostBasisUsd !== undefined
   const holdings = data?.holdings ?? []
   const oldest = holdings.reduce(
     (time, h) =>
@@ -171,6 +178,30 @@ function AccountPortfolio({ userId }: { userId: string }) {
                 Refresh
               </Button>
             </Group>
+            {showAnalytics && (
+              <Stack mt="md" gap="xs">
+                <Group gap="xl">
+                  <div>
+                    <Text size="sm" c="blue.9">
+                      Cost basis
+                    </Text>
+                    <Text fw={700}>
+                      <CostBasis value={data.totalCostBasisUsd} />
+                    </Text>
+                  </div>
+                  <div>
+                    <Text size="sm" c="blue.9">
+                      Unrealised P&amp;L (USD)
+                    </Text>
+                    <ProfitLossUsd value={data.totalUnrealizedPnlUsd} />
+                  </div>
+                </Group>
+                <Text size="xs" c="gray.7">
+                  Cost basis is what you paid for the units you still hold,
+                  using your average buy price.
+                </Text>
+              </Stack>
+            )}
           </Paper>
           {!data.isValuationComplete && (
             <Alert color="orange" title="Some prices are unavailable">
@@ -189,7 +220,11 @@ function AccountPortfolio({ userId }: { userId: string }) {
             </Group>
             {holdings.length ? (
               <>
-                <HoldingsTable holdings={holdings} onTrade={setDraft} />
+                <HoldingsTable
+                  holdings={holdings}
+                  showAnalytics={showAnalytics}
+                  onTrade={setDraft}
+                />
                 <Stack p="md" gap={4}>
                   <Text size="sm" c="gray.7">
                     Unrealised P&amp;L compares the current price with your

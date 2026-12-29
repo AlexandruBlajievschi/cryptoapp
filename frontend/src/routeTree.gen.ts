@@ -15,7 +15,7 @@ import { Route as rootRouteImport } from './routes/__root'
 const IndexLazyRouteImport = createFileRoute('/')()
 const AccountRouteLazyRouteImport = createFileRoute('/account')()
 const DashboardRouteLazyRouteImport = createFileRoute('/dashboard')()
-const PortfolioLazyRouteImport = createFileRoute('/portfolio')()
+const PortfolioRouteLazyRouteImport = createFileRoute('/portfolio')()
 const PremiumLazyRouteImport = createFileRoute('/premium')()
 const WatchlistRouteLazyRouteImport = createFileRoute('/watchlist')()
 const CoinsIdRouteLazyRouteImport = createFileRoute('/coins/$id')()
@@ -39,11 +39,13 @@ const DashboardRouteLazyRoute = DashboardRouteLazyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/dashboard/route.lazy').then((d) => d.Route),
 )
-const PortfolioLazyRoute = PortfolioLazyRouteImport.update({
+const PortfolioRouteLazyRoute = PortfolioRouteLazyRouteImport.update({
   id: '/portfolio',
   path: '/portfolio',
   getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/portfolio.lazy').then((d) => d.Route))
+} as any).lazy(() =>
+  import('./routes/portfolio/route.lazy').then((d) => d.Route),
+)
 const PremiumLazyRoute = PremiumLazyRouteImport.update({
   id: '/premium',
   path: '/premium',
@@ -80,8 +82,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexLazyRoute
   '/account': typeof AccountRouteLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
+  '/portfolio': typeof PortfolioRouteLazyRoute
   '/watchlist': typeof WatchlistRouteLazyRoute
-  '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
   '/learn/$slug': typeof LearnSlugRouteLazyRoute
@@ -91,8 +93,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexLazyRoute
   '/account': typeof AccountRouteLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
+  '/portfolio': typeof PortfolioRouteLazyRoute
   '/watchlist': typeof WatchlistRouteLazyRoute
-  '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
   '/learn/$slug': typeof LearnSlugRouteLazyRoute
@@ -103,8 +105,8 @@ export interface FileRoutesById {
   '/': typeof IndexLazyRoute
   '/account': typeof AccountRouteLazyRoute
   '/dashboard': typeof DashboardRouteLazyRoute
+  '/portfolio': typeof PortfolioRouteLazyRoute
   '/watchlist': typeof WatchlistRouteLazyRoute
-  '/portfolio': typeof PortfolioLazyRoute
   '/premium': typeof PremiumLazyRoute
   '/coins/$id': typeof CoinsIdRouteLazyRoute
   '/learn/$slug': typeof LearnSlugRouteLazyRoute
@@ -116,8 +118,8 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
-    | '/watchlist'
     | '/portfolio'
+    | '/watchlist'
     | '/premium'
     | '/coins/$id'
     | '/learn/$slug'
@@ -127,8 +129,8 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
-    | '/watchlist'
     | '/portfolio'
+    | '/watchlist'
     | '/premium'
     | '/coins/$id'
     | '/learn/$slug'
@@ -138,8 +140,8 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/dashboard'
-    | '/watchlist'
     | '/portfolio'
+    | '/watchlist'
     | '/premium'
     | '/coins/$id'
     | '/learn/$slug'
@@ -150,8 +152,8 @@ export interface RootRouteChildren {
   IndexLazyRoute: typeof IndexLazyRoute
   AccountRouteLazyRoute: typeof AccountRouteLazyRoute
   DashboardRouteLazyRoute: typeof DashboardRouteLazyRoute
+  PortfolioRouteLazyRoute: typeof PortfolioRouteLazyRoute
   WatchlistRouteLazyRoute: typeof WatchlistRouteLazyRoute
-  PortfolioLazyRoute: typeof PortfolioLazyRoute
   PremiumLazyRoute: typeof PremiumLazyRoute
   CoinsIdRouteLazyRoute: typeof CoinsIdRouteLazyRoute
   LearnSlugRouteLazyRoute: typeof LearnSlugRouteLazyRoute
@@ -185,7 +187,7 @@ declare module '@tanstack/react-router' {
       id: '/portfolio'
       path: '/portfolio'
       fullPath: '/portfolio'
-      preLoaderRoute: typeof PortfolioLazyRouteImport
+      preLoaderRoute: typeof PortfolioRouteLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/premium': {
@@ -230,8 +232,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexLazyRoute: IndexLazyRoute,
   AccountRouteLazyRoute: AccountRouteLazyRoute,
   DashboardRouteLazyRoute: DashboardRouteLazyRoute,
+  PortfolioRouteLazyRoute: PortfolioRouteLazyRoute,
   WatchlistRouteLazyRoute: WatchlistRouteLazyRoute,
-  PortfolioLazyRoute: PortfolioLazyRoute,
   PremiumLazyRoute: PremiumLazyRoute,
   CoinsIdRouteLazyRoute: CoinsIdRouteLazyRoute,
   LearnSlugRouteLazyRoute: LearnSlugRouteLazyRoute,

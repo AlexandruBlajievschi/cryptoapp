@@ -10,12 +10,17 @@ export type Holding = {
   currentPriceUsd: number | null
   currentValueUsd: number | null
   unrealizedPnlPercent: number | null
+  allocationPercent?: number
+  costBasisUsd?: number
+  unrealizedPnlUsd?: number
   quoteTimestampUtc: string | null
 }
 
 type Portfolio = {
   holdings: Holding[]
   totalValueUsd: number | null
+  totalCostBasisUsd?: number
+  totalUnrealizedPnlUsd?: number
   isValuationComplete: boolean
 }
 
@@ -61,15 +66,24 @@ export async function submitTrade(
 
 type HistoryPage = { items: Trade[]; page: number; hasNext: boolean }
 
+function validMetric(value: unknown) {
+  return value === undefined || Number.isFinite(value)
+}
+
 export async function getPortfolio(signal: AbortSignal) {
   const { data } = await getJson<{ data: Portfolio }>('/api/portfolio', signal)
   if (
     !Array.isArray(data?.holdings) ||
+    !validMetric(data.totalCostBasisUsd) ||
+    !validMetric(data.totalUnrealizedPnlUsd) ||
     !data.holdings.every(
       (h) =>
         Number.isInteger(h?.cmcCoinId) &&
         h.quantity > 0 &&
         h.averageBuyPriceUsd > 0 &&
+        validMetric(h.allocationPercent) &&
+        validMetric(h.costBasisUsd) &&
+        validMetric(h.unrealizedPnlUsd) &&
         [h.currentPriceUsd, h.currentValueUsd, h.unrealizedPnlPercent].every(
           (v) => v === null || Number.isFinite(v),
         ),

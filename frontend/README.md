@@ -321,6 +321,28 @@ The backend reuses a valid reading for one hour. Reopening Dashboard checks the 
 4. Block `*/api/market/coins*` instead and reload. The card should still show the
    reading when available. Clear request blocking and repeat at 320px width.
 
+## Premium portfolio analytics (CG-034.5)
+
+Open `/portfolio` with a confirmed Premium test account. Compare the summary
+with `totalCostBasisUsd` and `totalUnrealizedPnlUsd` in the Network response
+for `GET /api/portfolio`. Cost basis covers the units you still hold at their
+average purchase price. Each position shows its basis, share of portfolio
+value and signed unrealised USD gain or loss alongside the basic figures.
+
+1. Check gains, losses and a break-even position at desktop and 320px widths.
+   The empty portfolio has zero totals. A zero total value leaves allocation
+   unavailable.
+2. With a missing quote fixture, check that basis remains visible. Allocation
+   and total USD profit show **Unavailable**. A priced position can still show
+   its own USD profit. A returned zero should display as zero.
+3. Switch the entitlement fixture to Free and reload. Check that the summary
+   and holdings lose their Premium metrics while average buy price, percentage
+   return and history remain. Restore Premium and repeat.
+
+Run `npm run test:e2e -- portfolio.spec.ts` from `frontend` for the desktop and
+mobile fixture checks without billing changes. The component suite covers
+plan changes while the page stays open and recovery after failed reads.
+
 ## Portfolio dashboard (CG-027)
 
 Start the current backend and frontend with `make up` and open

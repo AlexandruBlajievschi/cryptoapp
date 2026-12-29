@@ -4,6 +4,19 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
   page,
 }) => {
   let reads = 0
+  let premium = true
+  await page.route('**/api/billing/entitlements', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          plan: premium ? 'Premium' : 'Free',
+          isPremium: premium,
+          currentPeriodEndUtc: premium ? '2099-01-01T00:00:00Z' : null,
+          cancelAtPeriodEnd: false,
+        },
+      },
+    }),
+  )
   const date = '2026-12-22T12:00:00Z'
   await page.route('**/api/me', (route) =>
     route.fulfill({ json: { data: { id: 'A', email: 'owner@example.test' } } }),
@@ -15,6 +28,8 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
         data: {
           isValuationComplete: true,
           totalValueUsd: 65400,
+          totalCostBasisUsd: 55150,
+          totalUnrealizedPnlUsd: 10250,
           holdings: [
             {
               cmcCoinId: 1,
@@ -25,6 +40,9 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
               averageBuyPriceUsd: 87500,
               currentValueUsd: 63000,
               unrealizedPnlPercent: 20,
+              costBasisUsd: 52500,
+              allocationPercent: 96.330275,
+              unrealizedPnlUsd: 10500,
               quoteTimestampUtc: date,
             },
             {
@@ -36,6 +54,9 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
               averageBuyPriceUsd: 2500,
               currentValueUsd: 2250,
               unrealizedPnlPercent: -10,
+              costBasisUsd: 2500,
+              allocationPercent: 3.440367,
+              unrealizedPnlUsd: -250,
               quoteTimestampUtc: date,
             },
             {
@@ -47,6 +68,9 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
               averageBuyPriceUsd: 150,
               currentValueUsd: 150,
               unrealizedPnlPercent: 0,
+              costBasisUsd: 150,
+              allocationPercent: 0.229358,
+              unrealizedPnlUsd: 0,
               quoteTimestampUtc: date,
             },
           ],
@@ -85,6 +109,13 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
   ).toBeVisible()
   for (const value of [
     '$65,400.00',
+    '$55,150.00',
+    '+$10,250.00',
+    'Basis $52,500.00',
+    'Allocation 96.33%',
+    '+$10,500.00',
+    '−$250.00',
+    '$0.00',
     '+20.00%',
     '-10.00%',
     '0.00%',
@@ -122,4 +153,12 @@ it('shows signed returns and pages closed trades without reloading quotes', asyn
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await expect(page.getByRole('button', { name: /Buy/i }).first()).toBeVisible()
+  premium = false
+  await page.reload()
+  await expect(page.getByText('+20.00%', { exact: true })).toBeVisible()
+  await expect(page.getByText('$87,500.00', { exact: true })).toBeVisible()
+  await expect(page.getByText('Cost basis', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Allocation/)).toHaveCount(0)
+  await expect(page.getByText('−$250.00')).toHaveCount(0)
 })
