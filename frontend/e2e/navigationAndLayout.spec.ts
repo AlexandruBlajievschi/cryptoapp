@@ -5,6 +5,61 @@ it.beforeEach(async ({ page }) => {
   await arrangeMarketApi(page)
 })
 
+it('shows Checkout confirmation until the subscription is active', async ({
+  page,
+}) => {
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
+      json: { data: { id: 'alice', email: 'alice@example.test' } },
+    }),
+  )
+  let active = false
+  await page.route('**/api/billing/entitlements', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          plan: active ? 'Premium' : 'Free',
+          isPremium: active,
+          currentPeriodEndUtc: active ? '2099-12-24T12:00:00Z' : null,
+          cancelAtPeriodEnd: false,
+        },
+      },
+    }),
+  )
+  await page.goto('/premium?checkout=success')
+  const pending = page.getByRole('status', {
+    name: 'Confirming your Premium subscription',
+  })
+  await expect(pending).toBeInViewport({ ratio: 1 })
+  await expect(pending.getByRole('heading')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText('Compare plans')).toHaveCount(0)
+  await expect(page.getByText('Upgrade to Premium')).toHaveCount(0)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+  active = true
+  await expect(
+    page
+      .getByRole('article', { name: 'Premium plan' })
+      .getByText('Current plan'),
+  ).toBeInViewport()
+  const heading = page.getByRole('heading', { name: 'Compare plans' })
+  await expect(heading).toHaveCSS('text-align', 'center')
+  await expect(
+    page
+      .getByRole('article', { name: 'Premium plan' })
+      .getByText(/Stripe Checkout uses test cards only/),
+  ).toBeVisible()
+  await expect(pending).toHaveCount(0)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true)
+})
+
 it('keeps the plan comparison readable and rechecks access at expiry', async ({
   page,
 }) => {
@@ -31,7 +86,11 @@ it('keeps the plan comparison readable and rechecks access at expiry', async ({
     }),
   )
   await page.goto('/premium')
-  await expect(page.getByText('Premium is active')).toBeVisible()
+  await expect(
+    page
+      .getByRole('article', { name: 'Premium plan' })
+      .getByText('Current plan'),
+  ).toBeVisible()
   await expect(page.getByText(/5 watchlists/)).toBeVisible()
   expect(
     await page.evaluate(
@@ -43,7 +102,11 @@ it('keeps the plan comparison readable and rechecks access at expiry', async ({
   await expect(
     page.getByRole('button', { name: 'Upgrade to Premium' }),
   ).toBeVisible()
-  await expect(page.getByText('Premium is active')).toHaveCount(0)
+  await expect(
+    page
+      .getByRole('article', { name: 'Premium plan' })
+      .getByText('Current plan'),
+  ).toHaveCount(0)
 })
 
 it('all navigation destinations work and have one active link', async ({

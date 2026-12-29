@@ -1,5 +1,5 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { jsonResponse, mockFetch, pendingResponse } from '../support/api'
 import { renderPage } from '../support/renderPage'
 
@@ -42,6 +42,10 @@ function signedIn(
   return post
 }
 
+function premiumCard() {
+  return within(screen.getByRole('article', { name: 'Premium plan' }))
+}
+
 describe('Premium plans', () => {
   it('lets guests compare limits without requesting private data', async () => {
     const fetch = mockFetch()
@@ -53,13 +57,23 @@ describe('Premium plans', () => {
       screen.getByRole('list', { name: 'Premium features' }),
     )
     expect(freeList.getAllByLabelText('Not included')).toHaveLength(4)
-    expect(premiumList.getAllByLabelText('Included')).toHaveLength(7)
+    expect(premiumList.getAllByLabelText('Included')).toHaveLength(11)
+    for (const feature of [
+      'Lessons',
+      'Quizzes',
+      'Saved progress',
+      'Simulated trading',
+    ]) {
+      expect(freeList.getByText(feature)).toBeVisible()
+      expect(premiumList.getByText(feature)).toBeVisible()
+    }
+    expect(screen.queryByText(/Both plans include/)).toBeNull()
     expect(freeList.getByText(/CSV export/)).toBeVisible()
     expect(premiumList.getByText(/CSV export/)).toBeVisible()
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('waits for confirmation and explains scheduled cancellation', async () => {
+  it('keeps the Premium badge until a scheduled cancellation takes effect', async () => {
     const pending = pendingResponse()
     signedIn(undefined, () => pending.response)
     await renderPage('/premium')
@@ -69,11 +83,9 @@ describe('Premium plans', () => {
     pending.finish(
       jsonResponse({ data: { ...premium, cancelAtPeriodEnd: true } }),
     )
-    expect(await screen.findByText(/Access ends on/)).toBeVisible()
-    expect(screen.getByText(/2099/)).toHaveAttribute(
-      'datetime',
-      premium.currentPeriodEndUtc,
-    )
+    await screen.findByText('Current plan')
+    expect(premiumCard().getByText('Current plan')).toBeVisible()
+    expect(screen.queryByText(/Access ends on/)).toBeNull()
     expect(screen.queryByText('Upgrade to Premium')).toBeNull()
   })
 
@@ -85,10 +97,11 @@ describe('Premium plans', () => {
       .mockReturnValueOnce(pending.response)
     signedIn(undefined, load)
     const { user, queryClient } = await renderPage('/premium')
-    expect(await screen.findByText(/Renews on/)).toBeVisible()
+    await screen.findByText('Current plan')
+    expect(premiumCard().getByText('Current plan')).toBeVisible()
     void queryClient.invalidateQueries({ queryKey: ['entitlements'] })
     expect(await screen.findByLabelText('Checking subscription')).toBeVisible()
-    expect(screen.queryByText('Premium is active')).toBeNull()
+    expect(premiumCard().queryByText('Current plan')).toBeNull()
     pending.finish(jsonResponse({}, 503))
     const retry = await screen.findByText('Retry subscription check')
     expect(screen.queryByText('Current plan')).toBeNull()
@@ -96,25 +109,30 @@ describe('Premium plans', () => {
     expect(await screen.findByText('Upgrade to Premium')).toBeVisible()
   })
 
-  it('ignores a previous account response after switching accounts', async () => {
-    const pending = pendingResponse()
-    const load = vi
-      .fn(async () => jsonResponse({ data: free }))
-      .mockReturnValueOnce(pending.response)
-    signedIn(undefined, load)
-    const { queryClient } = await renderPage('/premium')
-    await screen.findByLabelText('Checking subscription')
-    act(() => {
-      queryClient.setQueryData(['session'], {
-        id: 'bob',
-        email: 'bob@example.test',
+  it.each(['/premium', '/premium?checkout=success'])(
+    'ignores a previous account response after switching accounts on %s',
+    async (path) => {
+      const pending = pendingResponse()
+      const load = vi
+        .fn(async () => jsonResponse({ data: free }))
+        .mockReturnValueOnce(pending.response)
+      signedIn(undefined, load)
+      const { queryClient } = await renderPage(path)
+      await screen.findByLabelText(
+        /Checking subscription|Confirming your Premium subscription/,
+      )
+      act(() => {
+        queryClient.setQueryData(['session'], {
+          id: 'bob',
+          email: 'bob@example.test',
+        })
       })
-    })
-    expect(await screen.findByText('Upgrade to Premium')).toBeVisible()
-    await act(async () => pending.finish(jsonResponse({ data: premium })))
-    expect(screen.queryByText('Premium is active')).toBeNull()
-    expect(screen.getByText('Upgrade to Premium')).toBeVisible()
-  })
+      expect(await screen.findByText('Upgrade to Premium')).toBeVisible()
+      await act(async () => pending.finish(jsonResponse({ data: premium })))
+      expect(premiumCard().queryByText('Current plan')).toBeNull()
+      expect(screen.getByText('Upgrade to Premium')).toBeVisible()
+    },
+  )
 
   it.each([
     { ...premium, currentPeriodEndUtc: '2020-01-01T00:00:00Z' },
@@ -129,21 +147,45 @@ describe('Premium plans', () => {
 })
 
 describe('Premium checkout', () => {
+  it('preserves Premium on cancellation without starting Checkout', async () => {
+    const post = signedIn(undefined, async () =>
+      jsonResponse({ data: premium }),
+    )
+    await renderPage('/premium?checkout=cancel')
+    await screen.findByText('Current plan')
+    expect(premiumCard().getByText('Current plan')).toBeVisible()
+    expect(screen.getByText(/Checkout canceled/)).toBeVisible()
+    expect(post).not.toHaveBeenCalled()
+  })
   it('keeps guests signed out even on the success return URL', async () => {
     mockFetch()
     await renderPage('/premium?checkout=success')
     expect(
       await screen.findByRole('button', { name: 'Sign in to upgrade' }),
     ).toBeVisible()
-    expect(screen.queryByText('Premium is active')).toBeNull()
+    expect(premiumCard().queryByText('Current plan')).toBeNull()
   })
 
-  it('shows the confirmed plan without a Checkout disclaimer after payment', async () => {
-    signedIn(undefined, async () => jsonResponse({ data: premium }))
-    await renderPage('/premium?checkout=success')
-    expect(await screen.findByText('Premium is active')).toBeVisible()
-    expect(screen.queryByText(/Welcome back from Checkout/)).toBeNull()
-  })
+  it.each(['/premium', '/premium?checkout=success'])(
+    'shows only the badge and sandbox notice for subscribers on %s',
+    async (path) => {
+      signedIn(undefined, async () => jsonResponse({ data: premium }))
+      await renderPage(path)
+      await screen.findByText('Current plan')
+      expect(premiumCard().getByText('Current plan')).toBeVisible()
+      expect(
+        premiumCard().getByText(
+          'Stripe Checkout uses test cards only. No real money is charged.',
+        ),
+      ).toBeVisible()
+      expect(premiumCard().queryByRole('button')).toBeNull()
+      expect(
+        screen.queryByText(
+          /Premium is active|Renews on|Welcome back from Checkout/,
+        ),
+      ).toBeNull()
+    },
+  )
 
   it('sends a protected empty POST and navigates to hosted checkout once', async () => {
     const pending = pendingResponse()
@@ -157,6 +199,7 @@ describe('Premium checkout', () => {
     const button = await screen.findByRole('button', {
       name: 'Upgrade to Premium',
     })
+    expect(post).not.toHaveBeenCalled()
     await user.click(button)
     await waitFor(() => expect(button).toBeDisabled())
     expect(post).toHaveBeenCalledTimes(1)
@@ -212,5 +255,113 @@ describe('Premium checkout', () => {
     await user.click(button)
     expect(await screen.findByText(/Unable to open Checkout/)).toBeVisible()
     expect(button).toBeEnabled()
+  })
+})
+
+describe('Checkout confirmation', () => {
+  const pendingLabel = 'Confirming your Premium subscription'
+  const advance = async (ms: number) => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+  async function start(load: () => Promise<Response>) {
+    vi.useFakeTimers()
+    const post = signedIn(undefined, load)
+    const page = await renderPage('/premium?checkout=success')
+    await advance(10)
+    await advance(10)
+    return { ...page, post }
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('waits two seconds for the webhook and stops polling once verified', async () => {
+    const load = vi
+      .fn(async () => jsonResponse({ data: premium }))
+      .mockResolvedValueOnce(jsonResponse({ data: free }))
+    const { post } = await start(load)
+    expect(screen.getByLabelText(pendingLabel)).toBeVisible()
+    expect(screen.queryByText('Current plan')).toBeNull()
+    expect(screen.queryByText('Upgrade to Premium')).toBeNull()
+    await advance(1979)
+    expect(load).toHaveBeenCalledTimes(1)
+    await advance(30)
+    expect(premiumCard().getByText('Current plan')).toBeVisible()
+    await advance(31_000)
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('stops after 30 seconds of Free responses and restarts only on request', async () => {
+    const load = vi.fn(async () => jsonResponse({ data: free }))
+    const { post } = await start(load)
+    await advance(29_900)
+    expect(screen.getByLabelText(pendingLabel)).toBeVisible()
+    expect(load).toHaveBeenCalledTimes(15)
+    await advance(100)
+    const retry = screen.getByText('Check again')
+    await advance(5000)
+    expect(load).toHaveBeenCalledTimes(15)
+    expect(screen.queryByText('Upgrade to Premium')).toBeNull()
+    fireEvent.click(retry)
+    await advance(10)
+    expect(load).toHaveBeenCalledTimes(16)
+    expect(screen.getByLabelText(pendingLabel)).toBeVisible()
+    load.mockResolvedValueOnce(jsonResponse({ data: premium }))
+    await advance(2010)
+    expect(premiumCard().getByText('Current plan')).toBeVisible()
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('does not overlap slow checks or accept a late result after timeout', async () => {
+    const pending = pendingResponse()
+    const load = vi.fn(() => pending.response)
+    await start(load)
+    await advance(30_100)
+    pending.finish(jsonResponse({ data: premium }))
+    await advance(10)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Check again')).toBeVisible()
+    expect(premiumCard().queryByText('Current plan')).toBeNull()
+  })
+
+  it('recovers from a failed poll with a manual check', async () => {
+    const load = vi
+      .fn(async () => jsonResponse({ data: premium }))
+      .mockResolvedValueOnce(jsonResponse({ data: free }))
+      .mockResolvedValueOnce(jsonResponse({}, 503))
+    await start(load)
+    await advance(5000)
+    expect(load).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByText('Retry subscription check'))
+    await advance(10)
+    expect(premiumCard().getByText('Current plan')).toBeVisible()
+  })
+
+  it('stops checking private data when the session ends', async () => {
+    const load = vi.fn(async () => jsonResponse({ data: free }))
+    const { queryClient } = await start(load)
+    act(() => {
+      queryClient.setQueryData(['session'], null)
+    })
+    await advance(10)
+    await advance(5000)
+    expect(screen.getByText('Sign in to upgrade')).toBeVisible()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops polling when leaving the return URL', async () => {
+    const load = vi.fn(async () => jsonResponse({ data: free }))
+    const { router } = await start(load)
+    await act(async () => {
+      await router.navigate({ to: '/premium' })
+    })
+    await advance(10)
+    expect(screen.getByText('Upgrade to Premium')).toBeVisible()
+    load.mockClear()
+    await advance(5000)
+    expect(load).not.toHaveBeenCalled()
   })
 })

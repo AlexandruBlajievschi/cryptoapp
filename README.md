@@ -184,9 +184,11 @@ the backend. Keep the Premium page's USD 4.99 monthly copy aligned with the sand
    Expect `/premium?checkout=success`. Verify the subscription in the sandbox
    dashboard and compare its userId metadata to the id from `GET /api/me`.
    Card details should only go to Stripe. Keep session URLs private.
-5. The return URL grants no access. Try upgrading again while the subscription
-   is active. Expect 409, including after restarting the API and signing back in.
-   The same protection applies while a completed Checkout awaits its webhook.
+5. The return URL grants no access. Check the [confirmation and retry flow](frontend/README.md#checkout-returns-cg-0342).
+   The page hides the upgrade button during confirmation and for active
+   subscribers. A separately authorized direct Checkout POST should return
+   409 for an active subscription or a completed Checkout awaiting its webhook,
+   including after restarting the API and signing back in.
 
 See [Billing.http](docs/api/Billing.http) for API checks and
 [the backend guide](backend/README.md#hosted-checkout-cg-030) for retry behavior.

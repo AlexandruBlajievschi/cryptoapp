@@ -152,8 +152,11 @@ Starting Checkout creates a Stripe sandbox session. Follow the
 [sandbox checks](../README.md#hosted-premium-checkout-cg-030) only when
 authorized. After Checkout, the page displays the plan confirmed by the API.
 
-With an active account, check the Premium badge and local renewal date.
-Scheduled cancellation shows the end date instead. Switch accounts and
+Check that both cards list lessons, quizzes, saved progress and simulated
+trading under the centered heading. The Premium card keeps the sandbox
+notice below its benefits. Active subscribers, including those with a
+scheduled cancellation, see only the current-plan badge for status.
+There is no separate status panel or billing date. Switch accounts and
 confirm that the old badge disappears. In browser developer tools, block
 `/api/billing/entitlements`, reload and check that neither a current plan
 nor an upgrade button appears. Unblock the request and retry.
@@ -162,6 +165,28 @@ nor an upgrade button appears. Unblock the request and retry.
 and every minute while visible, or sooner at the subscription end. During
 refresh it hides cached access. The comparison lists CG-033 benefits.
 The individual feature screens are tracked in CG-034.4 through CG-034.6.
+
+### Checkout returns (CG-034.2)
+
+On `/premium?checkout=success`, the signed-in account checks entitlements
+immediately. If the webhook arrived first, verify the Premium badge.
+If the API still reports Free, a centered spinner replaces the plan comparison
+while the page checks every two seconds. Navigation stays available. When
+confirmed, the same comparison appears as on a regular visit. Retry actions appear above the cards.
+Only verified entitlements can activate Premium.
+
+To check the delayed path locally, use the mocked Checkout scenarios in
+`tests/components/premium.test.tsx` or override the entitlement response in
+browser developer tools with the [Free fixture](../backend/README.md#premium-entitlements-cg-032).
+After 30 seconds, verify that polling stops and **Check again** appears.
+Remove the override and retry. A fresh Free response starts a new window.
+Block the entitlement request to check the error, unblock it and select
+**Retry subscription check**. Inspect Network for GET requests only to
+the entitlement endpoint and no automatic Checkout POST.
+
+Open `/premium?checkout=cancel` on Free and Premium accounts. Check that the
+existing plan remains visible after verification. Only a deliberate upgrade
+click can start Checkout. Guests should see sign-in on either return URL.
 
 ## Persistent frontend regression tests
 

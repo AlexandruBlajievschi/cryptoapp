@@ -7,7 +7,7 @@ import {
   Card,
   Group,
   List,
-  Paper,
+  Loader,
   SimpleGrid,
   Skeleton,
   Stack,
@@ -35,16 +35,18 @@ const premiumFeatures = [
 function PlanCard({
   plan,
   current,
+  children,
 }: {
   plan: 'Free' | 'Premium'
   current: boolean
+  children?: React.ReactNode
 }) {
   const premium = plan === 'Premium'
   const included = (
     <ThemeIcon
       size="sm"
       radius="xl"
-      variant="light"
+      variant="filled"
       color="green.9"
       role="img"
       aria-label="Included"
@@ -56,7 +58,7 @@ function PlanCard({
     <ThemeIcon
       size="sm"
       radius="xl"
-      variant="light"
+      variant="filled"
       color="red.8"
       role="img"
       aria-label="Not included"
@@ -67,6 +69,8 @@ function PlanCard({
 
   return (
     <Card
+      component="article"
+      aria-label={plan + ' plan'}
       withBorder
       radius="lg"
       padding="lg"
@@ -97,10 +101,14 @@ function PlanCard({
       <List
         aria-label={plan + ' features'}
         icon={included}
-        spacing="md"
+        spacing={6}
         mt="lg"
         size="sm"
       >
+        <List.Item>Lessons</List.Item>
+        <List.Item>Quizzes</List.Item>
+        <List.Item>Saved progress</List.Item>
+        <List.Item>Simulated trading</List.Item>
         <List.Item>
           {premium
             ? '5 watchlists with up to 50 coins each'
@@ -114,65 +122,104 @@ function PlanCard({
           </List.Item>
         ))}
       </List>
+      {premium && (
+        <Stack mt="auto" pt="lg" gap="sm">
+          {children}
+          <Text size="sm" c="dimmed" ta="center">
+            Stripe Checkout uses test cards only. No real money is charged.
+          </Text>
+        </Stack>
+      )}
     </Card>
   )
 }
 
 function Premium() {
-  const { session, entitlements, isError, retry } = useEntitlements()
   const search = useLocation({ select: (location) => location.searchStr })
   const result = new URLSearchParams(search).get('checkout')
+  return <PlanComparison key={result} result={result} />
+}
+
+function PlanComparison({ result }: { result: string | null }) {
+  const { session, entitlements, isError, retry, waiting, timedOut } =
+    useEntitlements(result === 'success')
+  const successReturn = result === 'success'
+  if (waiting || (successReturn && session.isPending)) {
+    const label = waiting
+      ? 'Confirming your Premium subscription'
+      : 'Checking session details'
+    return (
+      <Stack
+        mih="70svh"
+        align="center"
+        justify="center"
+        ta="center"
+        gap="lg"
+        role="status"
+        aria-label={label}
+      >
+        <Loader size="xl" aria-hidden />
+        <Title order={1} size="h2">
+          {label}…
+        </Title>
+        {waiting && (
+          <Text c="dimmed">
+            We’ll check for up to 30 seconds. You can leave this page at any
+            time.
+          </Text>
+        )}
+      </Stack>
+    )
+  }
+
+  const checkingSession = session.isPending || session.isFetching
   return (
     <Stack maw={820} mx="auto" gap="lg">
-      <Title order={1}>Compare plans</Title>
-      <Text>
-        Both plans include lessons, quizzes, saved progress and simulated
-        trading.
-      </Text>
+      <Title order={1} ta="center">
+        Compare plans
+      </Title>
+      {result === 'cancel' && (
+        <Alert>Checkout canceled. Your plan hasn't changed.</Alert>
+      )}
+      {checkingSession ? (
+        <Skeleton
+          height={44}
+          role="status"
+          aria-label="Checking session details"
+        />
+      ) : session.isError ? (
+        <Button onClick={() => void session.refetch()}>
+          Retry sign-in check
+        </Button>
+      ) : timedOut ? (
+        <Alert title="We're still waiting for confirmation">
+          <Text>
+            Your subscription hasn't been confirmed yet. You can check again
+            without starting another payment.
+          </Text>
+          <Button mt="sm" onClick={() => void retry()}>
+            Check again
+          </Button>
+        </Alert>
+      ) : isError ? (
+        <Alert color="red" title="Could not check your subscription">
+          <Button mt="sm" onClick={() => void retry()}>
+            Retry subscription check
+          </Button>
+        </Alert>
+      ) : session.data && !entitlements ? (
+        <Skeleton
+          height={44}
+          role="status"
+          aria-label="Checking subscription"
+        />
+      ) : null}
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
         <PlanCard plan="Free" current={entitlements?.plan === 'Free'} />
-        <PlanCard plan="Premium" current={entitlements?.plan === 'Premium'} />
-      </SimpleGrid>
-      <Paper withBorder radius="md" p="lg">
-        <Stack>
-          {result === 'cancel' && (
-            <Alert>Checkout canceled. You can try again below.</Alert>
-          )}
-          {session.isPending || session.isFetching ? (
-            <Skeleton
-              height={44}
-              role="status"
-              aria-label="Checking session details"
-            />
-          ) : session.isError ? (
-            <Button onClick={() => void session.refetch()}>
-              Retry sign-in check
-            </Button>
-          ) : !session.data ? (
+        <PlanCard plan="Premium" current={entitlements?.plan === 'Premium'}>
+          {session.isSuccess && !checkingSession && !session.data && (
             <SignInButton label="Sign in to upgrade" />
-          ) : isError ? (
-            <Alert color="red" title="Could not check your subscription">
-              <Button mt="sm" onClick={() => void retry()}>
-                Retry subscription check
-              </Button>
-            </Alert>
-          ) : !entitlements ? (
-            <Skeleton
-              height={44}
-              role="status"
-              aria-label="Checking subscription"
-            />
-          ) : entitlements.isPremium ? (
-            <Alert color="teal" title="Premium is active">
-              {entitlements.cancelAtPeriodEnd ? 'Access ends' : 'Renews'} on{' '}
-              <time dateTime={entitlements.currentPeriodEndUtc}>
-                {new Date(entitlements.currentPeriodEndUtc).toLocaleDateString(
-                  undefined,
-                  { dateStyle: 'long' },
-                )}
-              </time>
-            </Alert>
-          ) : null}
+          )}
           {/* Keep an in-flight Checkout mounted through same-account refreshes. */}
           {session.data && !entitlements?.isPremium && (
             <CheckoutButton
@@ -180,11 +227,8 @@ function Premium() {
               available={entitlements?.plan === 'Free'}
             />
           )}
-          <Text size="sm" c="dimmed" ta="center">
-            Stripe Checkout uses test cards only. No real money is charged.
-          </Text>
-        </Stack>
-      </Paper>
+        </PlanCard>
+      </SimpleGrid>
     </Stack>
   )
 }
