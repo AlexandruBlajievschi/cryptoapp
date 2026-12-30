@@ -14,6 +14,14 @@ public class GlobalExceptionHandler : IExceptionHandler
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
+        if (exception is MarketCircuitOpenException circuit)
+        {
+            httpContext.Response.Headers.RetryAfter = circuit.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Market data is temporarily unavailable. Please try again later.").ExecuteAsync(httpContext);
+            return true;
+        }
+
         if (exception is MarketDataProviderRateLimitException rateLimitException)
         {
             _logger.LogWarning("Market data provider returned HTTP {ProviderStatusCode}; responding with HTTP {StatusCode}.",

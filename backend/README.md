@@ -733,6 +733,36 @@ dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualified
    settings. `TotalDeadlineIncludesEarlierAttemptsAndWaits` uses simulated
    time to show the deadline can stop retries earlier.
 
+### CoinMarketCap circuit breaker (CG-039.1)
+
+Listings and quotes share one circuit per API process. The `CoinMarketCap`
+settings `CircuitFailureThreshold` (3) and `CircuitBreakDuration` (00:00:30)
+must both be positive. The breaker counts each shared fetch once after retries.
+HTTP 5xx, HTTP 408, provider timeouts and transient connection failures count.
+A successful provider response resets the count. Caller cancellation, malformed
+JSON and other 4xx responses leave it unchanged. HTTP 429 keeps its own cooldown.
+
+The request that opens the circuit still returns its original 502 or 504.
+During the break, fresh cache hits work and new misses return 503 with
+`Retry-After` in seconds. Scheduled retries check the circuit before sending.
+After the break, the first miss gets one recovery operation with the usual
+retry budget. Other misses receive 503 with a one-second retry hint while
+the probe runs. Success closes the circuit. A counted failure starts another
+break. Cancellation or an inconclusive result frees the slot for the next miss.
+There is no background polling or stale fallback in this ticket.
+
+To reproduce locally, use the focused test command above or step through these
+tests in a debugger. Both use simulated time and fake provider responses.
+
+1. In `OpenCircuitBlocksOnlyMarketMissesUntilRecovery`, inspect the provider
+   count after one successful listing and three failed pages. It stays at 10
+   while an uncached detail returns 503 with 23 seconds remaining, a cached
+   detail returns HIT and sentiment succeeds. Advance the last 23 seconds.
+   The recovered detail and a new listing bring the count to 12.
+2. In `SuccessResetsTimeoutCountAndFailedProbeRestartsBreak`, observe a success
+   clearing two timeouts. Three new timeouts open the circuit. A failed probe
+   blocks requests for another 30 seconds before a successful probe.
+
 ### Market DTO mapping (CG-006)
 
 `CoinDto` lives in `Features/Markets/Contracts` and `CoinMapper` in

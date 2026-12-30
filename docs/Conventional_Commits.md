@@ -66,7 +66,7 @@ Hooks and commit-message tooling are optional future improvements, outside CG-00
 
 ## Branch workflow
 
-1. Start each feature or backlog task from an up-to-date `main`. Before editing, create and switch to `feature/CG-<number>-<short-kebab-case-description>`. For a subtask, use the parent ticket number and a distinct description, such as `feature/CG-013-glossary-api`.
+1. Start each feature or backlog task from an up-to-date `main`. Before editing, create and switch to `feature/<ticket-id>-<short-kebab-case-description>`. Use the full backlog ID, including any subtask suffix, as in `feature/CG-039.1-market-circuit-breaker`. Use the same full ID for other branch prefixes such as `docs/`.
 2. Implement, document, build and test on that branch. Share the results and manual acceptance steps with the developer.
 3. After manual acceptance and final review, wait for developer approval to commit and push the branch. Use the Conventional Commits format above.
 4. Merge the reviewed branch into `main` only when the developer authorizes the merge. Verify the merged result before starting the next task.

@@ -9,7 +9,7 @@ using backend.Infrastructure.ExternalApis.CoinMarketCap.Models;
 namespace backend.Infrastructure.ExternalApis.CoinMarketCap;
 
 public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimeProvider clock,
-    IOptions<CoinMarketCapOptions> options)
+    IOptions<CoinMarketCapOptions> options, CoinMarketCapCircuitBreaker circuit)
 {
     private readonly CoinMarketCapOptions _settings = options.Value;
 
@@ -31,9 +31,12 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
 
     private async Task<CoinMarketCapListingsResponse> GetResponseAsync(string url, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var requestVersion = circuit.Enter();
+        var outcome = CoinMarketCapCircuitBreaker.Outcome.Inconclusive;
         try
         {
-            var json = await GetWithRetriesAsync(url, cancellationToken);
+            var json = await GetWithRetriesAsync(url, requestVersion, cancellationToken);
 
             var listings = JsonSerializer.Deserialize<CoinMarketCapListingsResponse>(
                 json,
@@ -45,10 +48,15 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
                 throw new JsonException("CoinMarketCap returned an invalid data collection.");
             }
 
+            outcome = CoinMarketCapCircuitBreaker.Outcome.Success;
             return listings;
         }
         catch (HttpRequestException exception)
         {
+            if (exception.StatusCode is HttpStatusCode.RequestTimeout or >= HttpStatusCode.InternalServerError
+                || IsTransientConnection(exception))
+                outcome = CoinMarketCapCircuitBreaker.Outcome.Failure;
+
             throw new MarketDataProviderException("Market data provider is unavailable.", exception);
         }
         catch (JsonException exception)
@@ -58,11 +66,16 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
         catch (OperationCanceledException exception)
         when (!cancellationToken.IsCancellationRequested)
         {
+            outcome = CoinMarketCapCircuitBreaker.Outcome.Failure;
             throw new MarketDataProviderTimeoutException("Market data provider timed out.", exception);
+        }
+        finally
+        {
+            circuit.Complete(requestVersion, outcome);
         }
     }
 
-    private async Task<string> GetWithRetriesAsync(string url, CancellationToken caller)
+    private async Task<string> GetWithRetriesAsync(string url, long requestVersion, CancellationToken caller)
     {
         var started = clock.GetTimestamp();
         using var deadline = new CancellationTokenSource(_settings.TotalTimeout, clock);
@@ -72,6 +85,7 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
+            if (attempt > 0) circuit.CheckRetry(requestVersion);
             cache.CheckCooldown(Provider.CoinMarketCap);
             var canRetry = attempt < _settings.MaxRetries;
             var delay = Backoff(attempt);
@@ -94,9 +108,7 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
             {
                 // Only the HttpClient attempt timed out. The overall deadline still applies.
             }
-            catch (HttpRequestException ex) when (canRetry && ex.StatusCode is null &&
-                ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.ResponseEnded
-                    or HttpRequestError.NameResolutionError or HttpRequestError.Unknown)
+            catch (HttpRequestException ex) when (canRetry && IsTransientConnection(ex))
             {
                 // A transport failure can occur before any HTTP response arrives.
             }
@@ -104,6 +116,10 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
             await Task.Delay(delay, clock, token);
         }
     }
+
+    private static bool IsTransientConnection(HttpRequestException ex) =>
+        ex.StatusCode is null && ex.HttpRequestError is HttpRequestError.ConnectionError
+            or HttpRequestError.ResponseEnded or HttpRequestError.NameResolutionError or HttpRequestError.Unknown;
 
     private TimeSpan Backoff(int attempt)
     {

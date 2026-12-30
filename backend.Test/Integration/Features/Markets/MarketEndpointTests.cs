@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
+using backend.Infrastructure.ExternalApis.AlternativeMe;
 using backend.Test.TestDoubles.Http;
 using backend.Test.TestDoubles;
 
@@ -50,8 +51,42 @@ public class MarketEndpointTests : IDisposable
             });
             services.AddHttpClient<CoinMarketCapClient>()
                 .ConfigurePrimaryHttpMessageHandler(() => _providerHandler ?? _provider);
+            services.AddHttpClient<AlternativeMeClient>()
+                .ConfigurePrimaryHttpMessageHandler(() => new FakeHttpMessageHandler(HttpStatusCode.OK,
+                    """{"data":[{"value":"72","value_classification":"Greed","timestamp":"1704067200"}]}"""));
         });
         _client = ApiWebApplicationFactory.CreateApiClient(_factory);
+    }
+
+    [Fact]
+    public async Task OpenCircuitBlocksOnlyMarketMissesUntilRecovery()
+    {
+        await _client.GetStringAsync(ListUrl);
+        _provider.Status = HttpStatusCode.ServiceUnavailable;
+        for (var page = 2; page <= 4; page++)
+        {
+            using var failed = await _client.GetAsync($"{ListUrl}?page={page}");
+            Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+        }
+        Assert.Equal(10, _provider.Calls); // One success and three exhausted retry sequences.
+
+        _clock.Advance(7);
+        using var rejected = await _client.GetAsync($"{ListUrl}/2");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, rejected.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(23), rejected.Headers.RetryAfter?.Delta);
+        Assert.Equal("application/problem+json", rejected.Content.Headers.ContentType?.MediaType);
+        using var cached = await _client.GetAsync(DetailUrl);
+        Assert.Equal("HIT", cached.Headers.GetValues("X-Cache").Single());
+        var sentiment = await _client.GetFromJsonAsync<JsonElement>("/api/market/sentiment");
+        Assert.True(sentiment.GetProperty("data").GetProperty("isAvailable").GetBoolean());
+        Assert.Equal(10, _provider.Calls);
+
+        _clock.Advance(23);
+        _provider.Status = HttpStatusCode.OK;
+        _provider.Id = 2;
+        await _client.GetStringAsync($"{ListUrl}/2");
+        await _client.GetStringAsync($"{ListUrl}?page=2");
+        Assert.Equal(12, _provider.Calls);
     }
 
     public void Dispose()

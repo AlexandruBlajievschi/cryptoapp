@@ -20,7 +20,9 @@ public class CoinMarketCapClientTests : IDisposable
         TotalTimeout = TimeSpan.FromSeconds(10),
         AttemptTimeout = TimeSpan.FromSeconds(3),
         InitialBackoff = TimeSpan.FromMilliseconds(250),
-        MaxRetries = 0
+        MaxRetries = 0,
+        CircuitFailureThreshold = 3,
+        CircuitBreakDuration = TimeSpan.FromSeconds(30)
     };
     private readonly ProviderCache _cache;
 
@@ -37,6 +39,136 @@ public class CoinMarketCapClientTests : IDisposable
     public void Dispose() => _memory.Dispose();
 
     [Fact]
+    public void CircuitSettingsRequirePositiveLimits()
+    {
+        Assert.True(_settings.HasValidCircuitSettings());
+        _settings.CircuitFailureThreshold = 0;
+        Assert.False(_settings.HasValidCircuitSettings());
+        _settings.CircuitFailureThreshold = 1;
+        _settings.CircuitBreakDuration = TimeSpan.Zero;
+        Assert.False(_settings.HasValidCircuitSettings());
+    }
+
+    [Fact]
+    public async Task SuccessResetsTimeoutCountAndFailedProbeRestartsBreak()
+    {
+        var handler = new ScriptedMarketHandler(call => call is 3 or 8
+            ? Response(200) : throw new TaskCanceledException("Provider timeout"));
+        using var http = CreateClient(handler);
+        var client = CreateMarketClient(http);
+        Task Fetch() => client.GetListingsAsync(default, 1, 50);
+
+        await Assert.ThrowsAsync<MarketDataProviderTimeoutException>(Fetch);
+        await Assert.ThrowsAsync<MarketDataProviderTimeoutException>(Fetch);
+        await Fetch();
+        for (var i = 0; i < 3; i++)
+            await Assert.ThrowsAsync<MarketDataProviderTimeoutException>(Fetch);
+
+        await Assert.ThrowsAsync<MarketCircuitOpenException>(Fetch);
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        await Assert.ThrowsAsync<MarketDataProviderTimeoutException>(Fetch);
+        _clock.Advance(TimeSpan.FromSeconds(29));
+        await Assert.ThrowsAsync<MarketCircuitOpenException>(Fetch);
+        Assert.Equal(7, handler.Calls);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Fetch();
+    }
+
+    [Fact]
+    public async Task SharedFailedFetchCountsOnceAndOpenCircuitStopsPendingRetries()
+    {
+        _settings.CircuitFailureThreshold = 2;
+        _settings.MaxRetries = 1;
+        var handler = new ScriptedMarketHandler(call => Response(call == 4 ? 501 : 500));
+        using var http = CreateClient(handler);
+        var client = CreateMarketClient(http);
+        async Task<string?> Fetch()
+        {
+            await client.GetListingsAsync(default, 1, 50);
+            return "success";
+        }
+
+        var first = _cache.GetAsync(Provider.CoinMarketCap, "list", Fetch, default);
+        var second = _cache.GetAsync(Provider.CoinMarketCap, "list", Fetch, default);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAsync<MarketDataProviderException>(() => first);
+        await Assert.ThrowsAsync<MarketDataProviderException>(() => second);
+        Assert.Equal(2, handler.Calls);
+
+        var retrying = Fetch();
+        await Assert.ThrowsAsync<MarketDataProviderException>(Fetch); // 501 opens without retry.
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAsync<MarketCircuitOpenException>(() => retrying);
+        Assert.Equal(4, handler.Calls);
+    }
+
+    [Fact]
+    public async Task OnlyOneProbeRunsAndCancellationReleasesItsSlot()
+    {
+        _settings.CircuitFailureThreshold = 1;
+        _settings.MaxRetries = 1;
+        var handler = new ScriptedMarketHandler(call => Response(call switch { 1 => 501, 2 => 500, _ => 200 }));
+        using var http = CreateClient(handler);
+        var client = CreateMarketClient(http);
+        await Assert.ThrowsAsync<MarketDataProviderException>(() => client.GetListingsAsync(default, 1, 50));
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        using var caller = new CancellationTokenSource();
+        var probe = client.GetListingsAsync(caller.Token, 1, 50);
+        await Assert.ThrowsAsync<MarketCircuitOpenException>(() => client.GetCoinByIdAsync(default, 1));
+        Assert.Equal(2, handler.Calls);
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe);
+        await client.GetListingsAsync(default, 1, 50);
+        Assert.Equal(3, handler.Calls);
+    }
+
+    [Fact]
+    public async Task LateSuccessCannotCloseANewerBreak()
+    {
+        _settings.CircuitFailureThreshold = 1;
+        var handler = new DelayedSuccessHandler();
+        using var http = CreateClient(handler);
+        var client = CreateMarketClient(http);
+        var pending = client.GetListingsAsync(default, 1, 50);
+        await Assert.ThrowsAsync<MarketDataProviderException>(() => client.GetCoinByIdAsync(default, 1));
+        handler.Release.SetResult(Response(200));
+        await pending;
+        await Assert.ThrowsAsync<MarketCircuitOpenException>(() => client.GetCoinByIdAsync(default, 1));
+    }
+
+    private sealed class DelayedSuccessHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource<HttpResponseMessage> Release { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            request.RequestUri!.AbsolutePath.EndsWith("listings/latest", StringComparison.Ordinal)
+                ? Release.Task.WaitAsync(token) : Task.FromResult(Response(503));
+    }
+
+    [Fact]
+    public async Task CredentialsMalformedJsonAndRateLimitsDoNotOpenCircuit()
+    {
+        _settings.CircuitFailureThreshold = 1;
+        var handler = new ScriptedMarketHandler(call => call switch
+        {
+            1 => Response(401),
+            2 => Response(200, body: "{"),
+            3 => Response(429, "2"),
+            _ => Response(200)
+        });
+        using var http = CreateClient(handler);
+        var client = CreateMarketClient(http);
+        Task Fetch() => client.GetListingsAsync(default, 1, 50);
+        await Assert.ThrowsAsync<MarketDataProviderException>(Fetch);
+        await Assert.ThrowsAsync<MarketDataProviderException>(Fetch);
+        await Assert.ThrowsAsync<MarketDataProviderRateLimitException>(Fetch);
+        await Assert.ThrowsAsync<MarketDataProviderRateLimitException>(Fetch);
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        await Fetch();
+        Assert.Equal(4, handler.Calls);
+    }
+
+    [Fact]
     public void RetrySettingsEnforceBudgetAndAttemptLimits()
     {
         Assert.True(_settings.HasValidRetrySettings());
@@ -51,7 +183,8 @@ public class CoinMarketCapClientTests : IDisposable
     }
 
     private CoinMarketCapClient CreateMarketClient(HttpClient client) =>
-        new(client, _cache, _clock, Options.Create(_settings));
+        new(client, _cache, _clock, Options.Create(_settings),
+            new CoinMarketCapCircuitBreaker(_clock, Options.Create(_settings)));
 
     private static HttpResponseMessage Response(int status, string? retryAfter = null, string body = """{"data":[]}""")
     {

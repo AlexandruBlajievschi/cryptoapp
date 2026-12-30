@@ -92,6 +92,7 @@ builder.Services.AddScoped<RegisterRequestValidator>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ProviderCache>();
+builder.Services.AddSingleton<CoinMarketCapCircuitBreaker>();
 builder.Services.AddScoped<MarketService>();
 builder.Services.AddScoped<SentimentService>();
 builder.Services.AddHttpClient<AlternativeMeClient>(client =>
@@ -111,6 +112,7 @@ builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
 builder.Services.AddOptions<CoinMarketCapOptions>()
     .BindConfiguration("CoinMarketCap")
+    .Validate(options => options.HasValidCircuitSettings(), "Invalid CoinMarketCap circuit breaker settings.")
     .Validate(options => options.HasValidRetrySettings(), "Invalid CoinMarketCap timeout or retry settings.")
     .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey)
         && options.ApiKey.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'),
