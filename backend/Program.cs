@@ -111,6 +111,7 @@ builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
 builder.Services.AddOptions<CoinMarketCapOptions>()
     .BindConfiguration("CoinMarketCap")
+    .Validate(options => options.HasValidRetrySettings(), "Invalid CoinMarketCap timeout or retry settings.")
     .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey)
         && options.ApiKey.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'),
         "A valid CoinMarketCap:ApiKey is required.")
@@ -120,7 +121,7 @@ builder.Services.AddHttpClient<CoinMarketCapClient>((services, client) =>
     var options = services.GetRequiredService<IOptions<CoinMarketCapOptions>>().Value;
     client.BaseAddress = new Uri("https://pro-api.coinmarketcap.com/v3/cryptocurrency/");
     client.DefaultRequestHeaders.Add("X-CMC_PRO_API_KEY", options.ApiKey);
-    client.Timeout = TimeSpan.FromSeconds(10);
+    client.Timeout = options.AttemptTimeout;
 })
     .RedactLoggedHeaders(_ => true)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

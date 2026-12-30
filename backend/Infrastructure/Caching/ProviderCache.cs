@@ -74,7 +74,8 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
             var expiresAt = clock.GetUtcNow().Add(lifetime);
             return Set(provider, key, result, expiresAt, updatedAt);
         }
-        catch (MarketDataProviderRateLimitException exception)
+        // CoinMarketCap publishes its cooldown immediately, before any retry delay.
+        catch (MarketDataProviderRateLimitException exception) when (provider == Provider.AlternativeMe)
         {
             StartCooldown(provider, exception.RetryAfter);
             throw;
@@ -85,22 +86,25 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
         }
     }
 
-    private void CheckCooldown(Provider provider)
+    public void CheckCooldown(Provider provider)
     {
         if (!memory.TryGetValue(provider, out DateTimeOffset retryAt)) return;
         var seconds = Math.Ceiling((retryAt - clock.GetUtcNow()).TotalSeconds);
         if (seconds > 0) throw new MarketDataProviderRateLimitException(seconds.ToString());
     }
 
-    private void StartCooldown(Provider provider, string? retryAfter)
+    public TimeSpan StartCooldown(Provider provider, string? retryAfter)
     {
         RetryConditionHeaderValue.TryParse(retryAfter, out var retry);
         var fallback = configuration.GetValue<TimeSpan>("ProviderCache:RateLimitCooldown");
         var retryAt = retry?.Date ?? clock.GetUtcNow().Add(retry?.Delta ?? fallback);
         lock (_gate)
         {
-            if (!memory.TryGetValue(provider, out DateTimeOffset current) || retryAt > current)
-                memory.Set(provider, retryAt, retryAt);
+            if (memory.TryGetValue(provider, out DateTimeOffset current) && current > retryAt)
+                return current - clock.GetUtcNow();
+
+            memory.Set(provider, retryAt, retryAt);
+            return retryAt - clock.GetUtcNow();
         }
     }
 }

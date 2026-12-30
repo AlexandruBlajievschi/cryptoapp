@@ -1,18 +1,17 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using backend.Infrastructure.Caching;
+using Microsoft.Extensions.Options;
 using backend.Features.Markets.Exceptions;
 using backend.Infrastructure.ExternalApis.CoinMarketCap.Models;
 
 namespace backend.Infrastructure.ExternalApis.CoinMarketCap;
 
-public class CoinMarketCapClient
+public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimeProvider clock,
+    IOptions<CoinMarketCapOptions> options)
 {
-    private readonly HttpClient _client;
-
-    public CoinMarketCapClient(HttpClient client)
-    {
-        _client = client;
-    }
+    private readonly CoinMarketCapOptions _settings = options.Value;
 
     public async Task<CoinMarketCapListingsResponse> GetListingsAsync(CancellationToken cancellationToken, int page, int limit)
     {
@@ -34,17 +33,7 @@ public class CoinMarketCapClient
     {
         try
         {
-            using var response = await _client.GetAsync(url, cancellationToken);
-
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-            {
-                // Only forward a valid, parsed Retry-After value supplied by the provider.
-                throw new MarketDataProviderRateLimitException(response.Headers.RetryAfter?.ToString());
-            }
-
-            response.EnsureSuccessStatusCode();
-
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            var json = await GetWithRetriesAsync(url, cancellationToken);
 
             var listings = JsonSerializer.Deserialize<CoinMarketCapListingsResponse>(
                 json,
@@ -70,6 +59,92 @@ public class CoinMarketCapClient
         when (!cancellationToken.IsCancellationRequested)
         {
             throw new MarketDataProviderTimeoutException("Market data provider timed out.", exception);
+        }
+    }
+
+    private async Task<string> GetWithRetriesAsync(string url, CancellationToken caller)
+    {
+        var started = clock.GetTimestamp();
+        using var deadline = new CancellationTokenSource(_settings.TotalTimeout, clock);
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(caller, deadline.Token);
+        var token = operation.Token;
+
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            cache.CheckCooldown(Provider.CoinMarketCap);
+            var canRetry = attempt < _settings.MaxRetries;
+            var delay = Backoff(attempt);
+
+            try
+            {
+                using var response = await client.GetAsync(url, token);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var remaining = _settings.TotalTimeout - clock.GetElapsedTime(started);
+                    delay = await RateLimitDelayAsync(response, canRetry, delay, remaining, token);
+                }
+                else if (!canRetry || !IsTransient(response.StatusCode))
+                {
+                    response.EnsureSuccessStatusCode();
+                    return await response.Content.ReadAsStringAsync(token);
+                }
+            }
+            catch (OperationCanceledException) when (canRetry && !token.IsCancellationRequested)
+            {
+                // Only the HttpClient attempt timed out. The overall deadline still applies.
+            }
+            catch (HttpRequestException ex) when (canRetry && ex.StatusCode is null &&
+                ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.ResponseEnded
+                    or HttpRequestError.NameResolutionError or HttpRequestError.Unknown)
+            {
+                // A transport failure can occur before any HTTP response arrives.
+            }
+
+            await Task.Delay(delay, clock, token);
+        }
+    }
+
+    private TimeSpan Backoff(int attempt)
+    {
+        var jitter = 0.8 + Random.Shared.NextDouble() * 0.4;
+        return _settings.InitialBackoff * Math.Pow(2, attempt) * jitter;
+    }
+
+    private static bool IsTransient(HttpStatusCode status) => status is
+        HttpStatusCode.RequestTimeout or HttpStatusCode.InternalServerError or
+        HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+
+    private async Task<TimeSpan> RateLimitDelayAsync(HttpResponseMessage response, bool canRetry,
+        TimeSpan backoff, TimeSpan remaining, CancellationToken token)
+    {
+        var retryAfter = response.Headers.RetryAfter?.ToString();
+        var cooldown = cache.StartCooldown(Provider.CoinMarketCap, retryAfter);
+        var delay = cooldown > backoff ? cooldown : backoff;
+        if (!canRetry || retryAfter is null || delay >= remaining)
+            throw new MarketDataProviderRateLimitException(retryAfter);
+
+        var body = await response.Content.ReadAsStringAsync(token);
+        if (IsQuotaExhausted(body))
+            throw new MarketDataProviderRateLimitException(retryAfter);
+
+        return delay;
+    }
+
+    private sealed record ProviderError(ErrorStatus? Status);
+    private sealed record ErrorStatus([property: JsonPropertyName("error_code")] int Code);
+
+    private static bool IsQuotaExhausted(string body)
+    {
+        try
+        {
+            var error = JsonSerializer.Deserialize<ProviderError>(body, JsonSerializerOptions.Web);
+            return error?.Status?.Code is 1009 or 1010; // Daily or monthly credits exhausted.
+        }
+        catch (JsonException)
+        {
+            // A 429 can have an empty or non-JSON body. The header still applies.
+            return false;
         }
     }
 }

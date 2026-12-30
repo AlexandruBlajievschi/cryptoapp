@@ -245,7 +245,7 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
         Assert.Equal(JsonValueKind.Null, data.GetProperty("totalValueUsd").ValueKind);
         var holdings = data.GetProperty("holdings").EnumerateArray().ToArray();
         Assert.Equal(new[] { 1, 3, 4, 999 }, holdings.Select(h => h.GetProperty("cmcCoinId").GetInt32()));
-        Assert.Equal(4, _quotes.Calls);
+        Assert.Equal(new[] { 1, 3, 4, 4, 4, 999 }, _quotes.RequestedIds.Order());
         var first = holdings[0];
         Assert.Equal("T", first.GetProperty("symbol").GetString());
         Assert.Equal(25m, first.GetProperty("unrealizedPnlPercent").GetDecimal());
@@ -339,11 +339,12 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
 
     private sealed class Quotes : HttpMessageHandler
     {
-        public int Calls;
+        public readonly System.Collections.Concurrent.ConcurrentBag<int> RequestedIds = new();
+        public int Calls => RequestedIds.Count;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            Interlocked.Increment(ref Calls);
             var id = int.Parse(QueryHelpers.ParseQuery(request.RequestUri!.Query)["id"].ToString());
+            RequestedIds.Add(id);
             var price = id == 3 ? 0m : 2.5m;
             var body = id == 999 ? """{"data":[]}""" : FormattableString.Invariant($$$"""
                 {"data":[{"id":{{{id}}},"name":"Test","symbol":"T","cmc_rank":1,

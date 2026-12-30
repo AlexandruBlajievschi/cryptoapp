@@ -43,8 +43,12 @@ public class MarketEndpointTests : IDisposable
         {
             services.AddSingleton<TimeProvider>(_clock);
             services.Configure<MemoryCacheOptions>(options => options.Clock = _clock);
-            services.AddHttpClient<CoinMarketCapClient>(client =>
-                client.Timeout = TimeSpan.FromMilliseconds(100))
+            services.Configure<CoinMarketCapOptions>(options =>
+            {
+                options.AttemptTimeout = TimeSpan.FromMilliseconds(100);
+                options.InitialBackoff = TimeSpan.FromMilliseconds(10);
+            });
+            services.AddHttpClient<CoinMarketCapClient>()
                 .ConfigurePrimaryHttpMessageHandler(() => _providerHandler ?? _provider);
         });
         _client = ApiWebApplicationFactory.CreateApiClient(_factory);
@@ -201,6 +205,24 @@ public class MarketEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task RecoveredListingIsAuthenticatedOnEveryAttemptAndPopulatesDetails()
+    {
+        var handler = new ScriptedMarketHandler(call => call switch
+        {
+            1 => throw new HttpRequestException("Temporary connection failure"),
+            2 => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+            _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Listings(CompleteCoin)) }
+        });
+        _providerHandler = handler;
+        await _client.GetStringAsync(ListUrl);
+        using var detail = await _client.GetAsync(DetailUrl);
+
+        Assert.Equal("HIT", detail.Headers.GetValues("X-Cache").Single());
+        Assert.Equal(3, handler.Calls);
+        Assert.True(handler.AllRequestsAuthenticated);
+    }
+
+    [Fact]
     public async Task GetMarket_Returns502WhenProviderIsUnavailable()
     {
         var handler = new FakeHttpMessageHandler(HttpStatusCode.ServiceUnavailable, "private provider detail");
@@ -225,11 +247,13 @@ public class MarketEndpointTests : IDisposable
     [Fact]
     public async Task GetMarket_Returns504WhenProviderTimesOut()
     {
-        _providerHandler = new SlowHttpMessageHandler();
+        var slow = new SlowHttpMessageHandler();
+        _providerHandler = slow;
 
         using var response = await _client.GetAsync("/api/market/coins");
 
         await AssertProblemResponse(response, HttpStatusCode.GatewayTimeout, "Market data provider timed out.");
+        Assert.Equal(3, slow.Calls);
     }
 
     [Fact]
@@ -400,12 +424,13 @@ public class MarketEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
         Assert.False(failed.Headers.Contains("X-Cache"));
         Assert.False(failed.Headers.Contains("X-Cache-Expires-In"));
+        Assert.Equal(4, _provider.Calls); // Initial fill and three attempts after expiry.
         _provider.Status = HttpStatusCode.OK;
         using var recovered = await _client.GetAsync(url);
         Assert.Equal("MISS", recovered.Headers.GetValues("X-Cache").Single());
         Assert.Equal("300", recovered.Headers.GetValues("X-Cache-Expires-In").Single());
         Assert.Equal(await first.Content.ReadAsStringAsync(), await recovered.Content.ReadAsStringAsync());
-        Assert.Equal(3, _provider.Calls);
+        Assert.Equal(5, _provider.Calls);
     }
 
     [Fact]

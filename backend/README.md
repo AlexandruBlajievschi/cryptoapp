@@ -658,7 +658,27 @@ Postman execution has not been performed by the coding agent. Automated
 verification does not constitute recorded manual Postman evidence; this final
 acceptance step remains for the developer before marking CG-007 Done.
 
-The typed HTTP client has a 10-second timeout and forwards request cancellation.
+### CoinMarketCap timeouts and retries (CG-038)
+
+The backend retries only the CoinMarketCap listings and individual quote GETs.
+All readers sharing a cache miss share one retry sequence. A browser request
+can therefore recover from a brief outage without a second click. No work is
+scheduled after the request finishes.
+
+The `CoinMarketCap` section of `appsettings.json` controls the limits.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `TotalTimeout` | 10 seconds | Maximum time for all attempts and waits combined, capped at 10 seconds |
+| `AttemptTimeout` | 3 seconds | Per HTTP request, at most the total timeout |
+| `MaxRetries` | 2 | Zero to two retries after the first request |
+| `InitialBackoff` | 250 ms | Doubles for the second retry, with ±20% jitter on each delay |
+
+Durations must be positive and the initial backoff must be below the total
+timeout. Invalid settings fail startup. Keep the API key outside source control.
+Transient connection failures, attempt timeouts and HTTP 408, 500, 502, 503
+and 504 permit another attempt. Ordinary 4xx responses, malformed successful
+payloads and missing coins do not. Caller cancellation interrupts requests and waits.
 The client wraps HTTP/network and JSON failures in `MarketDataProviderException`,
 and timeouts in `MarketDataProviderTimeoutException`, preserving the original
 exception as `InnerException`. Caller cancellation is not wrapped as a timeout.
@@ -672,20 +692,46 @@ The global exception handler writes Problem Details JSON with these statuses:
 | Provider timeout | 504 Gateway Timeout |
 | Unexpected application exception | 500 Internal Server Error |
 
-Provider 429 responses are detected before `EnsureSuccessStatusCode` and become
+Unrecovered provider 429 responses become
 `MarketDataProviderRateLimitException`. The global handler logs the upstream
 429 and returns the fixed title "Market data is temporarily unavailable. Please
 try again later." for both listing and detail endpoints. The raw provider error
 body is not returned. A valid provider `Retry-After` header (seconds or an HTTP
 date) is forwarded. If absent or invalid, the original 503 omits the header and
 the API pauses calls for 60 seconds. During cooldown valid hits still succeed.
-Misses return 503 with the remaining wait in seconds. No automatic retries run.
+Misses return 503 with the remaining wait in seconds. The original request
+can retry after a valid short wait if it fits the remaining budget. It waits
+for at least the backoff and the shared cooldown, then checks the cooldown
+again before sending. CoinMarketCap daily and monthly exhaustion codes 1009
+and 1010 stop the retry sequence. A 60-second cooldown always requires a new
+request after expiry. Valid cached quotes remain available in the meantime.
 
 Responses use fixed titles and do not expose exception messages or stack traces.
 Client tests and market endpoint integration tests use fake HTTP handlers;
 they do not call CoinMarketCap or consume its quota. They cover successful
 deserialization, HTTP failure, malformed JSON and timeout. Endpoint tests also
 check the generic 500 fallback and Problem Details responses.
+
+#### Verify recovery locally without provider traffic
+
+Run the following from the repository root or debug the named tests in the IDE.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~CoinMarketCapClientTests|FullyQualifiedName~MarketEndpointTests"
+```
+
+1. In `RecoveredListingIsAuthenticatedOnEveryAttemptAndPopulatesDetails`,
+   inspect `handler.Calls` after the listing succeeds. Expect three calls
+   (connection failure, 503, success) and a detail HIT with no fourth call.
+2. In `ShortCooldownBlocksOtherMissesThenAllowsRecovery`, step over the two
+   simulated one-second advances. The detail miss is blocked at one second.
+   The listing succeeds on its second call at two seconds. Compare with
+   `CooldownBlocksMissesAcrossEndpointsButAllowsHits` for the 60-second fallback.
+3. Check `PermanentErrorsAndMalformedJsonAreNeverRetried` for one call on 401.
+   In `GetMarket_Returns504WhenProviderTimesOut`, expect three timed-out
+   attempts and a single 504. The endpoint test shortens attempt and backoff
+   settings. `TotalDeadlineIncludesEarlierAttemptsAndWaits` uses simulated
+   time to show the deadline can stop retries earlier.
 
 ### Market DTO mapping (CG-006)
 
