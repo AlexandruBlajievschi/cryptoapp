@@ -65,6 +65,26 @@ the database. For frontend checks, install dependencies and follow the
 Verification runs independently of `make up`. To check formatting separately,
 run `npm --prefix frontend run format:check`.
 
+## Local billing scenarios (CG-036)
+
+Start Docker and run these checks from the repository root with the frontend
+dependencies installed. The tests use disposable PostgreSQL databases, locally
+signed events and fake Stripe responses. No Stripe login, listener or payment
+is needed.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~Billing|FullyQualifiedName~StripeWebhookVerifier"
+npm --prefix frontend test -- tests/components/premium.test.tsx
+```
+
+If PowerShell blocks `npm.ps1`, use `npm.cmd` in the second command.
+
+Use the [billing scenario checklist](backend/README.md#billing-scenario-checks-cg-036)
+to inspect payment recovery, cancellation, replay and rejected deliveries.
+For the browser check, open `/premium?checkout=cancel` on Free and Premium
+accounts. Confirm the cancellation message, unchanged plan and absence of an
+automatic Checkout POST in the Network panel. Stop before starting a purchase.
+
 ## Stripe sandbox (CG-029)
 
 **Live Stripe keys and real payments are forbidden in v1.** Stay in the Crypto Guide

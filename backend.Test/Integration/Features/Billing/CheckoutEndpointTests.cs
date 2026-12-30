@@ -297,15 +297,118 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Status = status, CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow
     };
 
+    [Fact]
+    public async Task PaidInvoiceRestoresAccessAndLateFailureCannotRevokeIt()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        var owner = await Login(client);
+        await Checkout(client);
+        await AssertAccess(client, false);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var subscriptions = db.BillingSubscriptions.AsNoTracking();
+
+        var original = await DeliverInvoice("invoice.paid", "evt_initial");
+        await AssertAccess(client, true);
+
+        _stripe.SubscriptionStatus = "past_due";
+        var failed = await DeliverInvoice("invoice.payment_failed", "evt_failure");
+        Assert.Equal(original.Id, failed.Id);
+        await AssertAccess(client, false);
+
+        _stripe.SubscriptionStatus = "active";
+        var recovered = await DeliverInvoice("invoice.paid", "evt_recovery");
+        Assert.Equal(original.Id, recovered.Id);
+        await AssertAccess(client, true);
+
+        var late = await DeliverInvoice("invoice.payment_failed", "evt_late_failure");
+        Assert.Equal(original.Id, late.Id);
+        await AssertAccess(client, true);
+        Assert.Equal(4, await db.ProcessedStripeEvents.CountAsync());
+
+        async Task<BillingSubscription> DeliverInvoice(string type, string eventId)
+        {
+            var body = InvoiceBody(type, eventId);
+            Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, body));
+            Assert.True(await db.ProcessedStripeEvents.AnyAsync(e => e.EventId == eventId));
+            var row = await subscriptions.SingleAsync();
+            Assert.Equal(owner, row.UserId);
+            Assert.Equal(_stripe.SubscriptionId, row.StripeSubscriptionId);
+            Assert.Equal(_stripe.SubscriptionStatus, row.Status);
+            return row;
+        }
+    }
+
+    [Fact]
+    public async Task LatePaidInvoiceCannotRestoreCanceledAccess()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        await Checkout(client);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var subscriptions = db.BillingSubscriptions.AsNoTracking();
+
+        var paid = InvoiceBody("invoice.paid", "evt_paid");
+        Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, paid));
+        Assert.Equal("active", (await subscriptions.SingleAsync()).Status);
+        await AssertAccess(client, true);
+
+        _stripe.SubscriptionStatus = "canceled";
+        await DeliverSubscription(client, "deleted");
+        Assert.Equal("canceled", (await subscriptions.SingleAsync()).Status);
+        await AssertAccess(client, false);
+
+        var late = InvoiceBody("invoice.paid", "evt_late_paid");
+        Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, late));
+        Assert.Equal(3, await db.ProcessedStripeEvents.CountAsync());
+        Assert.Equal("canceled", (await subscriptions.SingleAsync()).Status);
+        await AssertAccess(client, false);
+    }
+
+    [Fact]
+    public async Task RejectedWebhooksKeepUserFreeAndAllowValidRetry()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        await Checkout(client);
+        var checkoutCalls = _stripe.Calls;
+        const string eventId = "evt_retry";
+        var subscription = new { id = _stripe.SubscriptionId };
+        var body = StripeWebhook.Body("customer.subscription.created", subscription, eventId);
+        var live = StripeWebhook.Body("customer.subscription.created", subscription, eventId, live: true);
+
+        Assert.Equal(HttpStatusCode.BadRequest, await StripeWebhook.Post(client, body, ""));
+        Assert.Equal(HttpStatusCode.BadRequest, await StripeWebhook.Post(client, body, "invalid"));
+        Assert.Equal(HttpStatusCode.BadRequest, await StripeWebhook.Post(client, body + " ", StripeWebhook.Sign(body)));
+        Assert.Equal(HttpStatusCode.BadRequest, await StripeWebhook.Post(client, body, StripeWebhook.Sign(body, 600)));
+        Assert.Equal(HttpStatusCode.BadRequest, await StripeWebhook.Post(client, live));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(checkoutCalls, _stripe.Calls);
+        Assert.False(await db.BillingSubscriptions.AnyAsync());
+        Assert.False(await db.ProcessedStripeEvents.AnyAsync());
+        await AssertAccess(client, false);
+
+        Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, body));
+        Assert.Equal(eventId, (await db.ProcessedStripeEvents.SingleAsync()).EventId);
+        await AssertAccess(client, true);
+    }
+
+    private string InvoiceBody(string type, string eventId)
+    {
+        var invoice = new { parent = new { subscription_details = new { subscription = _stripe.SubscriptionId } } };
+        return StripeWebhook.Body(type, invoice, eventId);
+    }
+
     private async Task DeliverSubscription(HttpClient client, string action)
     {
         var body = StripeWebhook.Body($"customer.subscription.{action}", new { id = _stripe.SubscriptionId });
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/billing/webhook")
-        {
-            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
-        };
-        request.Headers.Add("Stripe-Signature", StripeWebhook.Sign(body));
-        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(request)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, body));
     }
 
     private sealed class StripeHandler : HttpMessageHandler

@@ -839,6 +839,28 @@ returns 401 for guests, 403 for Free or 200 for Premium. It accepts no body.
 Try [Postman](../README.md#premium-entitlements-cg-032) or Swagger with the
 same signed-in cookie.
 
+### Billing scenario checks (CG-036)
+
+Run the [focused billing tests](../README.md#local-billing-scenarios-cg-036).
+For manual inspection, debug the following tests in
+`backend.Test/Integration/Features/Billing`. In `CheckoutEndpointTests.AssertAccess`,
+compare the plan from `GET /api/billing/entitlements` with the response from
+`GET /api/billing/premium-check` in the same session. Expect Free with 403
+or Premium with 200. A 401 would mean the session was lost.
+
+| Test | What to verify |
+|---|---|
+| `PaidInvoiceRestoresAccessAndLateFailureCannotRevokeIt` | Start Free. A paid invoice with active status grants Premium. A failed payment with past_due removes it. Recovery restores Premium and a delayed failure leaves it intact. Check that the row ID and owner stay the same across four distinct events. |
+| `CancellationWebhookAllowsImmediateRepurchaseAndPreservesHistory` | Scheduling cancellation keeps Premium with `cancelAtPeriodEnd` true. Effective cancellation returns Free. A new subscription can then grant Premium. |
+| `LatePaidInvoiceCannotRestoreCanceledAccess` | The delayed paid invoice has a new event ID. All three events are recorded and the subscription stays canceled with Free access. |
+| `ConcurrentAndRepeatedDelivery_ProcessesOnce` | In `WebhookEndpointTests`, inspect `_stripe.Calls`, `original` and `afterReplay`. Concurrent and sequential copies receive 200 with one lookup, one event and unchanged status and update time. A new ID triggers a second lookup and stores past_due. |
+| `RejectedWebhooksKeepUserFreeAndAllowValidRetry` | Missing, invalid, altered or expired signatures and a signed live-mode fixture return 400. Check zero subscription lookups, no subscription or event rows and Free access. A valid sandbox fixture with the same ID succeeds and grants Premium. |
+
+To investigate event ordering, break in `BillingService.ProcessWebhookAsync`
+after the subscription lookup. Compare `notification.Type` with `current.Status`.
+A delayed failure can arrive while the subscription is active. The lookup
+determines the saved status. A processed ID returns before that lookup.
+
 ### Premium features (CG-033)
 
 Import the [Postman collection](../docs/api/PremiumFeatures.postman_collection.json).

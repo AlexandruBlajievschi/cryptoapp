@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using backend.Features.Auth.Entities;
 using backend.Infrastructure.Persistence;
 using backend.Test.TestDoubles;
@@ -13,7 +12,6 @@ namespace backend.Test.Integration.Features.Billing;
 
 public class WebhookEndpointTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
-    private const string Url = "/api/billing/webhook";
     private readonly SubscriptionHandler _stripe = new();
     private static readonly object Subscription = new { id = "sub_1", status = "active" };
     private static readonly object Invoice = new { parent = new { subscription_details = new { subscription = "sub_1" } } };
@@ -28,15 +26,6 @@ public class WebhookEndpointTests(PostgreSqlFixture database) : IClassFixture<Po
         db.Users.AddRange(new AppUser { Id = "alice" }, new AppUser { Id = "bob" });
         await db.SaveChangesAsync();
         return factory;
-    }
-
-    private static async Task<HttpStatusCode> Post(HttpClient client, string body, string? signature = null)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Url);
-        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-        if (signature != "") request.Headers.Add("Stripe-Signature", signature ?? Sign(body));
-        using var response = await client.SendAsync(request);
-        return response.StatusCode;
     }
 
     [Fact]
@@ -97,15 +86,31 @@ public class WebhookEndpointTests(PostgreSqlFixture database) : IClassFixture<Po
     {
         await using var factory = await Factory();
         using var client = ApiWebApplicationFactory.CreateApiClient(factory);
-        var body = Body("invoice.paid", Invoice);
+        const string eventId = "evt_paid";
+        var body = Body("invoice.paid", Invoice, eventId);
         var results = await Task.WhenAll(Post(client, body), Post(client, body));
         Assert.All(results, status => Assert.Equal(HttpStatusCode.OK, status));
-        Assert.Equal(HttpStatusCode.OK, await Post(client, body));
-        Assert.Equal(1, _stripe.Calls);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Equal(1, await db.BillingSubscriptions.CountAsync());
-        Assert.Equal(1, await db.ProcessedStripeEvents.CountAsync());
+        var subscriptions = db.BillingSubscriptions.AsNoTracking();
+        var original = await subscriptions.SingleAsync();
+        Assert.Equal("active", original.Status);
+
+        Assert.Equal(HttpStatusCode.OK, await Post(client, body));
+        _stripe.Status = "past_due";
+        Assert.Equal(HttpStatusCode.OK, await Post(client, body));
+        Assert.Equal(1, _stripe.Calls);
+        Assert.Equal(eventId, (await db.ProcessedStripeEvents.SingleAsync()).EventId);
+        var afterReplay = await subscriptions.SingleAsync();
+        Assert.Equal(original.Id, afterReplay.Id);
+        Assert.Equal(original.Status, afterReplay.Status);
+        Assert.Equal(original.UpdatedAtUtc, afterReplay.UpdatedAtUtc);
+
+        var next = Body("invoice.payment_failed", Invoice, "evt_failed");
+        Assert.Equal(HttpStatusCode.OK, await Post(client, next));
+        Assert.Equal(2, _stripe.Calls);
+        Assert.Equal("past_due", (await subscriptions.SingleAsync()).Status);
+        Assert.Equal(2, await db.ProcessedStripeEvents.CountAsync());
     }
 
     [Fact]
