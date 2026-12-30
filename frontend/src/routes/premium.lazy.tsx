@@ -1,5 +1,6 @@
 import { createLazyFileRoute, useLocation } from '@tanstack/react-router'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { recheckSession } from '../lib/useSession'
 import {
   Alert,
   Badge,
@@ -141,8 +142,15 @@ function Premium() {
 }
 
 function PlanComparison({ result }: { result: string | null }) {
-  const { session, entitlements, isError, retry, waiting, timedOut } =
-    useEntitlements()
+  const {
+    session,
+    displayPlan,
+    entitlements,
+    isError,
+    retry,
+    waiting,
+    timedOut,
+  } = useEntitlements()
   const successReturn = result === 'success'
   if (waiting || (successReturn && session.isPending)) {
     const label = waiting
@@ -181,7 +189,7 @@ function PlanComparison({ result }: { result: string | null }) {
       {result === 'cancel' && (
         <Alert>Checkout canceled. Your plan hasn't changed.</Alert>
       )}
-      {checkingSession ? (
+      {checkingSession && !displayPlan ? (
         <Skeleton
           height={44}
           role="status"
@@ -207,7 +215,7 @@ function PlanComparison({ result }: { result: string | null }) {
             Retry subscription check
           </Button>
         </Alert>
-      ) : session.data && !entitlements ? (
+      ) : session.data && !displayPlan ? (
         <Skeleton
           height={44}
           role="status"
@@ -215,13 +223,13 @@ function PlanComparison({ result }: { result: string | null }) {
         />
       ) : null}
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
-        <PlanCard plan="Free" current={entitlements?.plan === 'Free'} />
-        <PlanCard plan="Premium" current={entitlements?.plan === 'Premium'}>
+        <PlanCard plan="Free" current={displayPlan?.plan === 'Free'} />
+        <PlanCard plan="Premium" current={displayPlan?.plan === 'Premium'}>
           {session.isSuccess && !checkingSession && !session.data && (
             <SignInButton label="Sign in to upgrade" />
           )}
           {/* Keep an in-flight Checkout mounted through same-account refreshes. */}
-          {session.data && !entitlements?.isPremium && (
+          {session.data && !displayPlan?.isPremium && (
             <CheckoutButton
               key={session.data.id}
               available={entitlements?.plan === 'Free'}
@@ -234,7 +242,15 @@ function PlanComparison({ result }: { result: string | null }) {
 }
 
 function CheckoutButton({ available }: { available: boolean }) {
-  const checkout = useMutation({ mutationFn: startCheckout, retry: false })
+  const client = useQueryClient()
+  const checkout = useMutation({
+    mutationFn: startCheckout,
+    retry: false,
+    onError: (error) => {
+      if (error instanceof HttpError && error.status === 401)
+        void recheckSession(client)
+    },
+  })
   if (!available) return null
   const status =
     checkout.error instanceof HttpError ? checkout.error.status : null

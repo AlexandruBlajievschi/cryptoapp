@@ -3,6 +3,7 @@ import { Anchor, Box, Container } from '@mantine/core'
 import { Outlet } from '@tanstack/react-router'
 import { AppHeader } from './components/AppHeader'
 import { EntitlementsContext, usePlanState } from './lib/useEntitlements'
+import { useSessionSync } from './lib/useSession'
 import { WatchlistSelectionProvider } from './routes/watchlist/-WatchlistSelectionProvider'
 import { shellColors } from './theme'
 
@@ -28,6 +29,7 @@ function SkipLink() {
 }
 
 function App() {
+  useSessionSync()
   const plan = usePlanState()
   return (
     <EntitlementsContext value={plan}>

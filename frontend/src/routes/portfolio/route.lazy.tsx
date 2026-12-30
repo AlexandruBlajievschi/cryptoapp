@@ -23,7 +23,7 @@ import { ExportTransactions } from './-ExportTransactions'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { formatPriceUsd, formatUtcTimestamp } from '../../lib/marketFormat'
 import { HttpError } from '../../lib/http'
-import { sessionKey, useSession } from '../../lib/useSession'
+import { recheckSession, useSession } from '../../lib/useSession'
 
 export const Route = createLazyFileRoute('/portfolio')({ component: Portfolio })
 
@@ -100,7 +100,7 @@ function AccountPortfolio({ userId }: { userId: string }) {
       return await request()
     } catch (error) {
       if (error instanceof HttpError && error.status === 401)
-        void client.invalidateQueries({ queryKey: sessionKey })
+        void recheckSession(client)
       throw error
     }
   }

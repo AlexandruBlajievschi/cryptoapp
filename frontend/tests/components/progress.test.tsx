@@ -7,6 +7,40 @@ import { quiz } from '../support/quiz'
 
 const lesson = { id: 4, title: 'Blockchain', slug: 'blockchain', sortOrder: 1 }
 
+it('refreshes learning progress on focus only after five minutes', async () => {
+  const progress = vi.fn(() =>
+    jsonResponse({
+      data: { completedLessonIds: [], completedQuizIds: [] },
+    }),
+  )
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/me') return jsonResponse({ data: { id: 'A' } })
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
+    if (url === '/api/learning/lessons') return jsonResponse({ data: [lesson] })
+    if (url === '/api/me/progress') return progress()
+    throw new Error(url)
+  })
+  await renderPage('/learn')
+  await screen.findByText('0 of 1 lessons completed')
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    clock.mockReturnValue(start + 290_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(progress).toHaveBeenCalledTimes(1)
+    clock.mockReturnValue(start + 301_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => expect(progress).toHaveBeenCalledTimes(2))
+  } finally {
+    clock.mockRestore()
+  }
+})
+
 it('discards private progress on account changes and logout', async () => {
   let id: string | null = 'A'
   vi.stubGlobal('fetch', async (url: string) => {

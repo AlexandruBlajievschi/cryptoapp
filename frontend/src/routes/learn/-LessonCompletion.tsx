@@ -1,15 +1,22 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, Text } from '@mantine/core'
 import { completeLesson } from '../../api/progress'
+import { HttpError } from '../../lib/http'
+import { recheckSession } from '../../lib/useSession'
 import { useProgress } from './-useProgress'
 
 export function LessonCompletion({ lessonId }: { lessonId: number }) {
+  const client = useQueryClient()
   const { userId, guest, progress, refresh } = useProgress()
   const save = useMutation({
     mutationFn: completeLesson,
     networkMode: 'always',
     onSuccess: refresh,
-    onError: refresh,
+    onError: (error) => {
+      if (error instanceof HttpError && error.status === 401)
+        return recheckSession(client)
+      return refresh()
+    },
   })
   if (guest) return <Text>Sign in to save your progress.</Text>
   if (!userId) return null

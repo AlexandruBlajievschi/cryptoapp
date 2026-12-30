@@ -153,16 +153,39 @@ it('rechecks the plan once on denial without replaying export', async () => {
   const { state, click } = arrangeDownload()
   const { user } = await renderPage('/portfolio')
   const button = await screen.findByText('Export CSV')
-  const plan = vi.fn(async () => jsonResponse({ data: freePlan }))
+  const pending = pendingResponse()
+  const plan = vi.fn(() => pending.response)
   state.plan = plan
   state.csv = async () => jsonResponse({}, 403)
   await user.click(button)
   await screen.findByText(/CSV export requires/)
   await waitFor(() => expect(screen.queryByText('Cost basis')).toBeNull())
+  expect(screen.queryByText('Export CSV')).toBeNull()
+  pending.finish(jsonResponse({ data: freePlan }))
+  await waitFor(() => expect(screen.queryByText(/Exporting/)).toBeNull())
   expect(plan).toHaveBeenCalledTimes(1)
   expect(screen.queryByText('Export CSV')).toBeNull()
   expect(state.requests.filter((url) => url.endsWith('.csv'))).toHaveLength(1)
   expect(click).not.toHaveBeenCalled()
+})
+
+it('shares a single session check for concurrent unauthorized portfolio reads', async () => {
+  const pending = pendingResponse()
+  const session = vi
+    .fn(() => pending.response)
+    .mockResolvedValueOnce(jsonResponse({ data: { id: 'A' } }))
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/me') return session()
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
+    return jsonResponse({}, 401)
+  })
+  await renderPage('/portfolio')
+  await screen.findByText(/Could not load holdings/)
+  await screen.findByText(/Could not load transaction history/)
+  expect(session).toHaveBeenCalledTimes(2)
+  pending.finish(jsonResponse({}, 401))
+  await screen.findByText('Sign in to view portfolio')
 })
 
 it('returns to sign-in when export receives a 401', async () => {

@@ -16,7 +16,7 @@ import { submitTrade, type Trade } from '../../api/portfolio'
 import type { MarketCoin } from '../../types/market'
 import { formatPriceUsd, formatUtcTimestamp } from '../../lib/marketFormat'
 import { HttpError } from '../../lib/http'
-import { sessionKey, useSession } from '../../lib/useSession'
+import { recheckSession, useSession } from '../../lib/useSession'
 import { SignInButton } from '../../components/AppHeader'
 
 export type TradeDraft = {
@@ -180,7 +180,7 @@ export function TradeDialog({
       locked.current = false
       setFailure(tradeError(e))
       if (e instanceof HttpError && e.status === 401)
-        void client.invalidateQueries({ queryKey: sessionKey })
+        void recheckSession(client)
     } finally {
       setPending(false)
     }

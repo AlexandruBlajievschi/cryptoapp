@@ -5,8 +5,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getCurrentUser } from '../../api/auth'
 import { exportTransactions } from '../../api/portfolio'
 import { HttpError } from '../../lib/http'
-import { useEntitlements } from '../../lib/useEntitlements'
-import { sessionKey } from '../../lib/useSession'
+import { recheckDeniedPlan, useEntitlements } from '../../lib/useEntitlements'
+import { recheckSession } from '../../lib/useSession'
 
 function saveCsv(file: Blob) {
   const link = document.createElement('a')
@@ -53,10 +53,10 @@ export function ExportTransactions({ userId }: { userId: string }) {
       if (signal.aborted) return
       if (failure instanceof HttpError && failure.status === 401) {
         setError('Your session changed. Sign in again to export.')
-        await client.invalidateQueries({ queryKey: sessionKey })
+        await recheckSession(client)
       } else if (failure instanceof HttpError && failure.status === 403) {
         setError('CSV export requires an active Premium subscription.')
-        await retry()
+        await recheckDeniedPlan(client, userId)
       } else {
         setError(
           failure instanceof Error && failure.name === 'TimeoutError'

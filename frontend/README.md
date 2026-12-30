@@ -161,9 +161,27 @@ confirm that the old badge disappears. In browser developer tools, block
 `/api/billing/entitlements`, reload and check that neither a current plan
 nor an upgrade button appears. Unblock the request and retry.
 
-The app shell checks the signed-in account on mount, focus, reconnect
-and every minute while visible, or sooner at the subscription end. During
-refresh it hides cached access. The comparison lists CG-033 benefits.
+The app loads `/api/me` at startup and after login. The result stays fresh
+for five minutes. Returning to a visible tab or reconnecting checks a stale
+session. Time passing and ordinary navigation alone trigger no session read.
+An idle page can therefore show an expired account until the next check.
+Protected requests still validate the cookie on the server. Concurrent 401s
+share a session check. A failed check offers retry on Account. Simulated
+trades and CSV downloads keep their additional identity checks.
+
+Tabs on the same origin use BroadcastChannel to announce login and logout
+without sending identity data. Each receiving tab checks the server after
+login. Confirmed logout clears the local session in all listening tabs.
+Browsers without BroadcastChannel rely on reload or the next session check.
+
+While the page stays open, learning progress stays fresh for five minutes
+and watchlist membership for one minute. Switching tabs or reconnecting
+refreshes stale data. Saving changes still refreshes the affected data
+immediately. Leaving the last screen using that private data clears its cache.
+
+Entitlements load on sign-in and reload. The same account keeps its verified
+plan badge through background checks until expiry or a confirmed downgrade.
+Protected features still require successful verification and server authorization.
 The individual feature screens are tracked in CG-034.4 through CG-034.6.
 
 ### Checkout returns (CG-034.2)
@@ -193,7 +211,7 @@ click can start Checkout. Guests should see sign-in on either return URL.
 The header and plan comparison share one entitlement check through
 `useEntitlements`. Guests make no entitlement request. The blue user icon
 keeps Account available while verification is pending or fails. A confirmed
-Premium plan shows a gold crown until the next refresh or expiry, including
+Premium plan shows a gold crown through same-account refreshes, including
 when cancellation is scheduled. Checkout confirmation uses the same check,
 so the header cannot restart polling after a timeout.
 
@@ -205,6 +223,26 @@ entitlement request on Premium and reload. Check that the blue icon still
 opens Account. Unblock the request and retry on Premium. Sign out and
 confirm that **Sign in** replaces the crown. Switch to Free and check
 that the old crown never appears.
+
+### Checking Premium refreshes (CG-034.7)
+
+1. In DevTools Network, filter by `entitlements` and reload as a subscriber.
+   Expect one GET. Navigate between Premium and Account, switch tabs and
+   return, reconnect and wait two minutes. Expect no further plan requests.
+   Filter by `/api/me` and confirm no repeated GETs. After five minutes,
+   switch away and back. Expect one session check, then none on immediate
+   repeat. With throttling on, watch the crown and Current plan badge
+   throughout that check. Open Account in a second tab. Log out and back
+   in from the first and confirm both tabs follow the active account.
+2. With local response overrides, return Premium with a period end a minute
+   ahead. Change the next response to a later end for renewal or Free for
+   downgrade. Expect one GET at expiry. Block it to check that Premium
+   disappears, Free features remain usable and Retry subscription check
+   recovers after unblocking. Reload with Free and verify the crown stays gone.
+3. Use a local fixture returning 403 for CSV export. Expect one export attempt,
+   one plan check and no download. A 401 instead checks the session. A network
+   failure offers a manual retry without changing the plan. No Stripe write
+   is needed. Repeat at desktop and mobile widths.
 
 ## Persistent frontend regression tests
 

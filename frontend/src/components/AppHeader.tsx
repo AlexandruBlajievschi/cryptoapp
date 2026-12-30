@@ -67,8 +67,8 @@ function Navigation({ onSelect }: { onSelect?: () => void }) {
 }
 
 function AccountLink() {
-  const { session, entitlements } = useEntitlements()
-  const premium = entitlements?.isPremium
+  const { session, displayPlan } = useEntitlements()
+  const premium = displayPlan?.isPremium
   if (session.isPending)
     return (
       <Skeleton

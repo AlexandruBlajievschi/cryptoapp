@@ -13,7 +13,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { login, register } from '../../api/auth'
 import { HttpError } from '../../lib/http'
-import { sessionKey } from '../../lib/useSession'
+import { signedIn } from '../../lib/useSession'
 import { checkPassword } from './-passwordRules'
 import { PasswordRequirements } from './-PasswordRequirements'
 
@@ -49,7 +49,7 @@ export function AccountForm({ inModal = false }: { inModal?: boolean }) {
         switchForm()
         setCreated(true)
       } else {
-        await client.invalidateQueries({ queryKey: sessionKey })
+        await signedIn(client)
       }
     },
   })

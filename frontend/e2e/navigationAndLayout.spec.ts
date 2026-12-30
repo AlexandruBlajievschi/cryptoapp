@@ -71,6 +71,77 @@ it('shows Checkout confirmation until the subscription is active', async ({
   await expect(account.locator('.tabler-icon-crown')).toBeVisible()
 })
 
+it('keeps the same crown and plan badge through a delayed session check', async ({
+  page,
+}) => {
+  let planReads = 0
+  await page.clock.install()
+  let premium = true
+  await page.route('**/api/billing/entitlements', (route) => {
+    planReads++
+    return route.fulfill({
+      json: {
+        data: {
+          plan: premium ? 'Premium' : 'Free',
+          isPremium: premium,
+          currentPeriodEndUtc: premium ? '2099-12-24T12:00:00Z' : null,
+          cancelAtPeriodEnd: false,
+        },
+      },
+    })
+  })
+  const session = { data: { id: 'alice', email: 'alice@example.test' } }
+  await page.route('**/api/me', (route) => route.fulfill({ json: session }))
+  await page.goto('/premium')
+  const crown = page.locator('.tabler-icon-crown')
+  const badge = page
+    .getByRole('article', { name: 'Premium plan' })
+    .getByText('Current plan')
+  await expect(badge).toBeVisible()
+  // Retain the original nodes so even a brief unmount fails the check.
+  const originals = await Promise.all([
+    crown.elementHandle(),
+    badge.elementHandle(),
+  ])
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    '**/api/me',
+    async (route) => {
+      await pending
+      await route.fulfill({ json: session })
+    },
+    { times: 1 },
+  )
+  await page.clock.fastForward(301_000)
+  const refresh = page.waitForRequest('**/api/me')
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  )
+  await refresh
+  await expect(crown).toBeVisible()
+  await expect(badge).toBeVisible()
+  const completed = page.waitForResponse('**/api/me')
+  release()
+  await completed
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+  })
+  for (const node of originals) expect(await node.isVisible()).toBe(true)
+  await page.getByRole('link', { name: 'Account' }).click()
+  await expect(page).toHaveURL('/account')
+  await expect(crown).toBeVisible()
+  expect(planReads).toBe(1)
+  premium = false
+  await page.reload()
+  await expect(page.locator('.tabler-icon-user')).toBeVisible()
+  await expect.poll(() => planReads).toBe(2)
+  await expect(crown).toHaveCount(0)
+})
+
 it('keeps the plan comparison readable and rechecks access at expiry', async ({
   page,
 }) => {

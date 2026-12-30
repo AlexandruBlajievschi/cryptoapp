@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Button,
@@ -14,6 +14,7 @@ import {
 import { getQuiz } from '../../api/getQuiz'
 import { submitQuiz } from '../../api/submitQuiz'
 import { HttpError } from '../../lib/http'
+import { recheckSession } from '../../lib/useSession'
 import type { Quiz, QuizAnswer } from '../../types/learning'
 import { collectAnswers } from './-quizAnswers'
 import { useProgress } from './-useProgress'
@@ -39,12 +40,17 @@ function focusQuestion(node: HTMLHeadingElement | null) {
 }
 
 function QuizAttempt({ quiz, onBack }: { quiz: Quiz; onBack: () => void }) {
+  const client = useQueryClient()
   const [index, setIndex] = useState<number | null>(null)
   const [selections, setSelections] = useState<Record<number, number>>({})
   const { userId, progress, refresh } = useProgress()
   const completed = progress.data?.completedQuizIds.includes(quiz.id)
   const submission = useMutation({
     mutationFn: (answers: QuizAnswer[]) => submitQuiz(quiz, answers, !!userId),
+    onError: (error) => {
+      if (userId && error instanceof HttpError && error.status === 401)
+        void recheckSession(client)
+    },
     onSuccess: () => {
       void refresh()
     },

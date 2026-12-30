@@ -1,9 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useLocation } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { getEntitlements } from '../api/billing'
 import { HttpError } from './http'
-import { sessionKey, useSession } from './useSession'
+import { recheckSession, useSession } from './useSession'
 
 type Confirmation = 'checking' | 'timeout' | 'finished'
 const pollInterval = 2_000
@@ -19,6 +23,45 @@ export function useEntitlements() {
   return value
 }
 
+// A 403 carries no replacement plan. Concurrent denials share the same read.
+export function recheckDeniedPlan(client: QueryClient, userId: string) {
+  return client.refetchQueries(
+    { queryKey: ['entitlements', userId], type: 'active' },
+    { cancelRefetch: false },
+  )
+}
+
+function usePeriodEnd(
+  end: string | null | undefined,
+  refetch: () => Promise<unknown>,
+) {
+  const [expiredEnd, setExpiredEnd] = useState<string>()
+  useEffect(() => {
+    if (!end) return
+    const expiresAt = Date.parse(end)
+    let timer: number
+    const schedule = () => {
+      window.clearTimeout(timer)
+      const remaining = expiresAt - Date.now()
+      if (remaining <= 0) {
+        document.removeEventListener('visibilitychange', schedule)
+        setExpiredEnd(end)
+        void refetch()
+        return
+      }
+      // A monthly subscription can outlast the browser's signed 32-bit timer.
+      timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647))
+    }
+    document.addEventListener('visibilitychange', schedule)
+    schedule()
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [end, refetch])
+  return !!end && expiredEnd === end
+}
+
 export function usePlanState() {
   const checkoutSuccess = useLocation({
     select: ({ pathname, searchStr }) =>
@@ -30,11 +73,13 @@ export function usePlanState() {
   const client = useQueryClient()
   const [account, setAccount] = useState(userId)
   const [wasSuccess, setWasSuccess] = useState(checkoutSuccess)
+  const [checkoutVisit, setCheckoutVisit] = useState(0)
   const [phase, setPhase] = useState<Confirmation>(
     checkoutSuccess ? 'checking' : 'finished',
   )
   if (wasSuccess !== checkoutSuccess) {
     setWasSuccess(checkoutSuccess)
+    if (checkoutSuccess) setCheckoutVisit(checkoutVisit + 1)
     setPhase(checkoutSuccess ? 'checking' : 'finished')
   }
   // A return belongs only to the first signed-in account on this visit.
@@ -45,47 +90,49 @@ export function usePlanState() {
   const checking = phase === 'checking' && !!userId
   const deadline = useRef(0)
   const query = useQuery({
-    // A Checkout return needs a fresh result even when the header has a cached plan.
-    queryKey: ['entitlements', userId, checkoutSuccess],
+    // Start fresh on entry to Checkout confirmation. Keep its result on exit.
+    queryKey: ['entitlements', userId, checkoutVisit],
     enabled: !!userId && phase !== 'timeout',
     gcTime: 0,
     retry: false,
-    staleTime: 60_000,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: checking ? false : 'always',
-    refetchOnReconnect: checking ? false : 'always',
-    queryFn: async ({ signal }) => {
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async ({ signal, client }) => {
       try {
         return await getEntitlements(signal)
       } catch (error) {
-        if (error instanceof HttpError && error.status === 401)
-          void client.invalidateQueries({ queryKey: sessionKey })
+        if (
+          !signal.aborted &&
+          error instanceof HttpError &&
+          error.status === 401
+        )
+          void recheckSession(client)
         throw error
       }
     },
     refetchInterval: ({ state }) => {
-      if (state.status !== 'success' || state.fetchStatus !== 'idle')
+      if (
+        !checking ||
+        state.status !== 'success' ||
+        state.fetchStatus !== 'idle' ||
+        state.data?.isPremium
+      )
         return false
-      const end = state.data?.currentPeriodEndUtc
       // Avoid scheduling a final poll that would race the timeout.
-      if (checking && !end)
-        return Date.now() + pollInterval < deadline.current
-          ? pollInterval
-          : false
-      return end
-        ? Math.max(1, Math.min(60_000, Date.parse(end) - Date.now()))
-        : 60_000
+      return Date.now() + pollInterval < deadline.current ? pollInterval : false
     },
   })
 
-  // A background refresh can keep the previous successful response in the cache.
+  const end = query.data?.currentPeriodEndUtc
+  const expired = usePeriodEnd(end, query.refetch)
+  const unauthorized =
+    query.error instanceof HttpError && query.error.status === 401
+  const displayPlan =
+    userId && !expired && !unauthorized ? query.data : undefined
   const confirmed =
-    userId &&
-    !session.isFetching &&
-    query.isSuccess &&
-    query.fetchStatus === 'idle' &&
-    !query.isStale
-  const active = confirmed && query.data.isPremium
+    query.isSuccess && query.fetchStatus === 'idle' && !session.isFetching
+  const active = confirmed && displayPlan?.isPremium
   const failed = query.isError && !query.isFetching
   const waiting = checking && !active && !failed
   if (checking && active) setPhase('finished')
@@ -96,19 +143,18 @@ export function usePlanState() {
     const timer = window.setTimeout(() => {
       setPhase('timeout')
       void client.cancelQueries({
-        queryKey: ['entitlements', userId, checkoutSuccess],
+        queryKey: ['entitlements', userId, checkoutVisit],
         exact: true,
       })
     }, confirmationWindow)
     return () => window.clearTimeout(timer)
-  }, [client, userId, waiting, checkoutSuccess])
+  }, [client, userId, waiting, checkoutVisit])
 
   return {
     session,
-    // Stable during refetches. Only entitlements below can authorize UI actions.
-    planCacheKey: query.data?.plan,
-    entitlements:
-      confirmed && (phase === 'finished' || active) ? query.data : undefined,
+    planCacheKey: displayPlan?.plan,
+    displayPlan: phase === 'finished' ? displayPlan : undefined,
+    entitlements: confirmed && phase === 'finished' ? displayPlan : undefined,
     waiting,
     timedOut: phase === 'timeout',
     isError: failed,

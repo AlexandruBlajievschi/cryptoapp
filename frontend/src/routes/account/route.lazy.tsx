@@ -10,7 +10,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createLazyFileRoute } from '@tanstack/react-router'
 import { logout } from '../../api/auth'
-import { sessionKey, useSession } from '../../lib/useSession'
+import { recheckSession, signedOut, useSession } from '../../lib/useSession'
 import { AccountForm } from './-AccountForm'
 
 export const Route = createLazyFileRoute('/account')({
@@ -22,8 +22,8 @@ function Account() {
   const client = useQueryClient()
   const signOut = useMutation({
     mutationFn: logout,
-    // The cookie may already have expired when logout reaches the server.
-    onSettled: () => client.invalidateQueries({ queryKey: sessionKey }),
+    onSuccess: () => signedOut(client),
+    onError: () => recheckSession(client),
   })
 
   return (

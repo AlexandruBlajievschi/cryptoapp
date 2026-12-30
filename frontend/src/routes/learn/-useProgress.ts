@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getProgress } from '../../api/progress'
-import { sessionKey, useSession } from '../../lib/useSession'
+import { recheckSession, useSession } from '../../lib/useSession'
 import { HttpError } from '../../lib/http'
 
 export function useProgress() {
@@ -11,15 +11,16 @@ export function useProgress() {
   const progress = useQuery({
     queryKey,
     enabled: !!userId,
+    staleTime: 5 * 60_000,
     // Discard the private cache when its last observer leaves or switches account.
     gcTime: 0,
     retry: false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal, client }) => {
       try {
         return await getProgress(signal)
       } catch (error) {
         if (error instanceof HttpError && error.status === 401)
-          void client.invalidateQueries({ queryKey: sessionKey })
+          void recheckSession(client)
         throw error
       }
     },

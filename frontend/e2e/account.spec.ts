@@ -110,15 +110,87 @@ it('recovers from a failed session check and hides internal login errors', async
   await expect(page.getByText('internal detail')).toHaveCount(0)
 })
 
-it('returns to guest mode when a session expires', async ({ page }) => {
-  await page.clock.install()
-  await page.route('**/api/me', (route) =>
-    route.fulfill({ json: { data: { id: '1', email } } }),
+it('syncs login and logout across tabs without polling or sharing account data', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage()
+  let signedIn = false
+  let reads = 0
+  for (const tab of [page, other]) {
+    await tab.route('**/api/me', (route) => {
+      reads++
+      return signedIn
+        ? route.fulfill({ json: { data: { id: 'alice', email } } })
+        : route.fulfill({ status: 401 })
+    })
+    await tab.route('**/api/billing/entitlements', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            plan: 'Premium',
+            isPremium: true,
+            currentPeriodEndUtc: '2099-01-01T00:00:00Z',
+            cancelAtPeriodEnd: false,
+          },
+        },
+      }),
+    )
+    await tab.goto('/account')
+    await expect(tab.getByRole('button', { name: 'Log in' })).toBeVisible()
+  }
+  expect(reads).toBe(2)
+  await page.route('**/api/auth/antiforgery', (route) =>
+    route.fulfill({
+      json: {
+        data: { headerName: 'RequestVerificationToken', requestToken: 'test' },
+      },
+    }),
   )
+  await page.route('**/api/auth/login', (route) => {
+    signedIn = true
+    return route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/auth/logout', (route) => {
+    signedIn = false
+    return route.fulfill({ status: 204 })
+  })
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel(/^Password/).fill(password)
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await expect(other.getByText(email)).toBeVisible()
+  await expect(other.locator('.tabler-icon-crown')).toBeVisible()
+  await page.getByRole('button', { name: 'Log out' }).click()
+  for (const tab of [page, other]) {
+    await expect(tab.getByRole('button', { name: 'Log in' })).toBeVisible()
+    await expect(tab.locator('.tabler-icon-crown')).toHaveCount(0)
+    await expect(tab.getByText(email)).toHaveCount(0)
+  }
+  expect(reads).toBe(4)
+})
+
+it('rechecks a stale session on focus and detects expiry', async ({ page }) => {
+  await page.clock.install()
+  let reads = 0
+  await page.route('**/api/me', (route) => {
+    reads++
+    return route.fulfill({ json: { data: { id: '1', email } } })
+  })
   await page.goto('/account')
   await expect(page.getByText(email)).toBeVisible()
+  const focus = () =>
+    page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await page.clock.fastForward(120_000)
+  await focus()
+  await focus()
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+  })
+  await page.clock.fastForward(181_000)
+  expect(reads).toBe(1)
   await page.route('**/api/me', (route) => route.fulfill({ status: 401 }))
-  await page.clock.fastForward(61_000)
+  await focus()
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
   await expect(page.getByText(email)).toHaveCount(0)
 })

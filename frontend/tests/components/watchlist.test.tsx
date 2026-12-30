@@ -115,6 +115,30 @@ function arrange(coinIds: number[] = []) {
   return state
 }
 
+it('refreshes watchlists on focus only after one minute', async () => {
+  const state = arrange()
+  await renderPage('/watchlist')
+  await screen.findByText('Your watchlist is empty')
+  const reads = () =>
+    state.requests.filter((call) => call === 'GET /api/watchlists')
+  const start = Date.now()
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    clock.mockReturnValue(start + 50_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(reads()).toHaveLength(1)
+    clock.mockReturnValue(start + 61_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => expect(reads()).toHaveLength(2))
+  } finally {
+    clock.mockRestore()
+  }
+})
+
 it('prompts guests without loading private lists or requesting quotes', async () => {
   const state = arrange()
   state.account = null
@@ -326,6 +350,9 @@ it('reports a server conflict when another tab creates the fifth list', async ()
   }))
   await user.click(screen.getByRole('button', { name: 'Create' }))
   expect(await screen.findByText(/up to five watchlists/)).toBeVisible()
+  expect(
+    state.requests.filter((url) => url.endsWith('/entitlements')),
+  ).toHaveLength(1)
   await user.click(screen.getByText('Cancel'))
   await waitFor(() =>
     expect(screen.getByText('New watchlist').closest('button')).toBeDisabled(),
@@ -396,6 +423,12 @@ it('explains a denied creation after the server switches the account to Free', a
   state.premium = false
   await user.click(screen.getByRole('button', { name: 'Create' }))
   expect(await screen.findByText(/Premium access is required/)).toBeVisible()
+  expect(
+    state.requests.filter((url) => url.endsWith('/entitlements')),
+  ).toHaveLength(2)
+  expect(
+    state.requests.filter((url) => url === 'POST /api/watchlists'),
+  ).toHaveLength(1)
   expect(await screen.findByText('0 of 10 coins saved')).toBeVisible()
   expect(screen.queryByText('New watchlist')).toBeNull()
 })
