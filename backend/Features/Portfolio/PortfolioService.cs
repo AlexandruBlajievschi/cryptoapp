@@ -54,7 +54,7 @@ public class PortfolioService(AppDbContext db, MarketService market, TimeProvide
                 position.Quantity, position.AverageBuyPriceUsd, quote?.PriceUsd, quote?.LastUpdatedUtc);
         });
         var portfolio = new PortfolioDto(holdings);
-        return (await billing.GetEntitlementsAsync(userId, ct)).IsPremium
+        return await billing.HasPremiumAsync(userId, ct)
             ? PortfolioAnalyticsCalculator.Enrich(portfolio)
             : portfolio;
     }

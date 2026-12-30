@@ -783,6 +783,24 @@ stale snapshots. Subscription state and the unique event ID commit together.
 Successful deliveries and duplicates return an empty 200. No entitlement
 is granted here. See [manual checks](../README.md#stripe-webhooks-cg-031).
 
+### Customer Portal (CG-035)
+
+`POST /api/billing/portal-session` requires the Identity cookie and a
+current antiforgery header. Send no query or body. A successful response
+contains only `data.portalUrl` and is marked no-store. Treat the URL as
+private. Stripe.NET 53.3.0 creates a fresh session with its bundled API
+version, a six-second timeout and no network retries. The return URL is
+the configured frontend origin plus `/premium?portal=return`.
+
+Guests receive 401. Invalid tokens or supplied parameters return 400.
+The server checks the signed-in user's configured-price subscriptions
+with active unexpired access or status past_due or unpaid. Exactly one distinct customer
+must qualify and no other account may reference that customer, even in
+historical rows. Otherwise the API returns 409 without contacting Stripe.
+Invalid sessions and provider configuration errors return 502. Temporary
+failures, rate limits and timeouts return 503. See the
+[sandbox checks](../README.md#stripe-customer-portal-cg-035).
+
 ### Premium entitlements (CG-032)
 
 `GET /api/billing/entitlements` takes no body or parameters. Use the Identity
@@ -790,7 +808,7 @@ cookie. Guests receive 401. Signed-in users receive 200 with `Cache-Control:
 no-store`. The server ignores query overrides and uses only the signed-in ID.
 
 ```json
-{"data":{"isPremium":false,"plan":"Free","currentPeriodEndUtc":null,"cancelAtPeriodEnd":false}}
+{"data":{"isPremium":false,"plan":"Free","currentPeriodEndUtc":null,"cancelAtPeriodEnd":false,"canManageBilling":false}}
 ```
 
 `BillingService.GetEntitlementsAsync` reads local webhook-synchronized subscriptions on each
@@ -798,6 +816,11 @@ request. Only the configured Premium price qualifies. Among qualifying rows,
 the latest end wins, preferring renewal over scheduled cancellation on ties.
 Premium responses use `isPremium: true`, plan `Premium`, the UTC end and the
 stored cancellation flag. No Stripe request or renewed login is needed.
+The flag covers classic period-end cancellation and a flexible subscription
+whose Stripe `cancel_at` equals the item's period end. Reversing the
+scheduled cancellation clears the flag on the next verified update.
+`canManageBilling` follows the customer lookup above independently of
+Premium access. The portal endpoint repeats this lookup for every launch.
 
 | Stored state | Access |
 | --- | --- |

@@ -154,9 +154,13 @@ authorized. After Checkout, the page displays the plan confirmed by the API.
 
 Check that both cards list lessons, quizzes, saved progress and simulated
 trading under the centered heading. The Premium card keeps the sandbox
-notice below its benefits. Active subscribers, including those with a
-scheduled cancellation, see only the current-plan badge for status.
-There is no separate status panel or billing date. Switch accounts and
+notice below its benefits. Active subscribers see their renewal or scheduled
+end date in local time. Customers with `canManageBilling` can open **Manage
+subscription** even on Free for payment recovery. The portal opens in the
+same tab. Returning to `/premium?portal=return` checks entitlements once.
+Use **Refresh subscription** if the webhook is delayed. Follow the
+[portal checks](../README.md#stripe-customer-portal-cg-035) for sandbox acceptance.
+Switch accounts and
 confirm that the old badge disappears. In browser developer tools, block
 `/api/billing/entitlements`, reload and check that neither a current plan
 nor an upgrade button appears. Unblock the request and retry.
@@ -478,7 +482,7 @@ provider quota. For an isolated browser run with fixtures, use
    test `PremiumLimitsAreAtomicAndDowngradePreservesLists`.
 
 ```json
-{"data":{"plan":"Free","isPremium":false,"currentPeriodEndUtc":null,"cancelAtPeriodEnd":false}}
+{"data":{"plan":"Free","isPremium":false,"currentPeriodEndUtc":null,"cancelAtPeriodEnd":false,"canManageBilling":false}}
 ```
 
 ## Watchlist (CG-021)

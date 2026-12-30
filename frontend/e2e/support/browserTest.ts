@@ -12,6 +12,7 @@ export const it = base.extend<{ checkBrowserErrors: void }>({
           json: {
             data: {
               plan: 'Free',
+              canManageBilling: false,
               isPremium: false,
               currentPeriodEndUtc: null,
               cancelAtPeriodEnd: false,

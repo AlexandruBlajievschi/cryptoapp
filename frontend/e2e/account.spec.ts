@@ -129,6 +129,7 @@ it('syncs login and logout across tabs without polling or sharing account data',
         json: {
           data: {
             plan: 'Premium',
+            canManageBilling: true,
             isPremium: true,
             currentPeriodEndUtc: '2099-01-01T00:00:00Z',
             cancelAtPeriodEnd: false,
@@ -285,4 +286,69 @@ it('shows registration errors on their fields and clears them after editing', as
   ).toBeVisible()
   await page.getByLabel('Email').fill('another@example.test')
   await expect(create).toBeEnabled()
+})
+
+it('retries a portal error and reflects a scheduled cancellation on return', async ({
+  page,
+}) => {
+  let scheduled = false
+  let posts = 0
+  let reads = 0
+  const portalUrl = 'https://billing.stripe.com/p/session/test'
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ json: { data: { id: '1', email } } }),
+  )
+  await page.route('**/api/auth/antiforgery', (route) =>
+    route.fulfill({
+      json: {
+        data: { headerName: 'RequestVerificationToken', requestToken: 'test' },
+      },
+    }),
+  )
+  await page.route('**/api/billing/entitlements', (route) => {
+    reads++
+    return route.fulfill({
+      json: {
+        data: {
+          plan: 'Premium',
+          isPremium: true,
+          canManageBilling: true,
+          currentPeriodEndUtc: '2099-12-24T12:00:00Z',
+          cancelAtPeriodEnd: scheduled,
+        },
+      },
+    })
+  })
+  await page.route('**/api/billing/portal-session', (route) => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postData()).toBeNull()
+    expect(route.request().headers().requestverificationtoken).toBe('test')
+    posts++
+    return posts === 1
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { data: { portalUrl } } })
+  })
+  await page.goto('/premium')
+  const returnUrl = new URL('/premium?portal=return', page.url()).href
+  await page.route('https://billing.stripe.com/**', (route) => {
+    scheduled = true
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<a href="${returnUrl}">Return to CryptoGuide</a>`,
+    })
+  })
+  const manage = page.getByRole('button', { name: 'Manage subscription' })
+  await expect(page.getByText(/Renews on/)).toBeVisible()
+  await manage.press('Enter')
+  await expect(
+    page.getByText(/Unable to open subscription management/),
+  ).toBeVisible()
+  await expect(page.getByText(/Renews on/)).toBeVisible()
+  await manage.click()
+  await expect(page).toHaveURL(portalUrl)
+  await page.getByText('Return to CryptoGuide').click()
+  await expect(page.getByText(/Access ends on/)).toBeVisible()
+  await expect(manage).toBeVisible()
+  expect(posts).toBe(2)
+  expect(reads).toBe(2)
 })

@@ -17,7 +17,7 @@ import {
   Title,
 } from '@mantine/core'
 import { IconCheck, IconExternalLink, IconX } from '@tabler/icons-react'
-import { startCheckout } from '../api/billing'
+import { startCheckout, startPortal } from '../api/billing'
 import { SignInButton } from '../components/AppHeader'
 import { HttpError } from '../lib/http'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -145,6 +145,7 @@ function PlanComparison({ result }: { result: string | null }) {
   const {
     session,
     displayPlan,
+    portalReturn,
     entitlements,
     isError,
     retry,
@@ -222,17 +223,42 @@ function PlanComparison({ result }: { result: string | null }) {
           aria-label="Checking subscription"
         />
       ) : null}
+      {portalReturn && session.data && displayPlan && !isError && (
+        <Alert title="Back from Stripe">
+          Changes can take a moment to appear.
+          <Button ml="sm" variant="subtle" onClick={() => void retry()}>
+            Refresh subscription
+          </Button>
+        </Alert>
+      )}
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
         <PlanCard plan="Free" current={displayPlan?.plan === 'Free'} />
         <PlanCard plan="Premium" current={displayPlan?.plan === 'Premium'}>
           {session.isSuccess && !checkingSession && !session.data && (
             <SignInButton label="Sign in to upgrade" />
           )}
-          {/* Keep an in-flight Checkout mounted through same-account refreshes. */}
-          {session.data && !displayPlan?.isPremium && (
-            <CheckoutButton
-              key={session.data.id}
-              available={entitlements?.plan === 'Free'}
+          {displayPlan?.isPremium && (
+            <Text ta="center" size="sm">
+              {displayPlan.cancelAtPeriodEnd ? 'Access ends on' : 'Renews on'}{' '}
+              {new Date(displayPlan.currentPeriodEndUtc).toLocaleDateString(
+                'en-GB',
+                {
+                  dateStyle: 'long',
+                },
+              )}
+            </Text>
+          )}
+          {session.data && displayPlan && (
+            <BillingButton
+              key={
+                session.data.id +
+                (displayPlan.canManageBilling ? ':portal' : ':checkout')
+              }
+              portal={displayPlan.canManageBilling}
+              available={
+                !!entitlements &&
+                (entitlements.canManageBilling || !entitlements.isPremium)
+              }
             />
           )}
         </PlanCard>
@@ -241,10 +267,16 @@ function PlanComparison({ result }: { result: string | null }) {
   )
 }
 
-function CheckoutButton({ available }: { available: boolean }) {
+function BillingButton({
+  available,
+  portal,
+}: {
+  available: boolean
+  portal: boolean
+}) {
   const client = useQueryClient()
-  const checkout = useMutation({
-    mutationFn: startCheckout,
+  const action = useMutation({
+    mutationFn: portal ? startPortal : startCheckout,
     retry: false,
     onError: (error) => {
       if (error instanceof HttpError && error.status === 401)
@@ -252,31 +284,32 @@ function CheckoutButton({ available }: { available: boolean }) {
     },
   })
   if (!available) return null
-  const status =
-    checkout.error instanceof HttpError ? checkout.error.status : null
+  const status = action.error instanceof HttpError ? action.error.status : null
   return (
     <>
-      {checkout.isError && (
+      {action.isError && (
         <Alert color="red">
-          {status === 409
-            ? 'You already have a subscription or a payment is being confirmed. If you just canceled, try again shortly.'
-            : status === 401
-              ? 'Your session expired. Sign in again to continue.'
-              : 'Unable to open Checkout. Please try again later.'}
+          {status === 401
+            ? 'Your session expired. Sign in again to continue.'
+            : portal
+              ? 'Unable to open subscription management. Please try again later.'
+              : status === 409
+                ? 'You already have a subscription or a payment is being confirmed. If you just canceled, try again shortly.'
+                : 'Unable to open Checkout. Please try again later.'}
         </Alert>
       )}
       <Button
         size="md"
         color="blue.9"
-        loading={checkout.isPending}
+        loading={action.isPending}
         rightSection={<IconExternalLink size={18} aria-hidden />}
         onClick={() =>
-          checkout.mutate(undefined, {
+          action.mutate(undefined, {
             onSuccess: (url) => window.location.assign(url),
           })
         }
       >
-        Upgrade to Premium
+        {portal ? 'Manage subscription' : 'Upgrade to Premium'}
       </Button>
     </>
   )

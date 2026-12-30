@@ -3,6 +3,7 @@ import { marketSentiment } from './coins'
 
 export const freePlan = {
   plan: 'Free',
+  canManageBilling: false,
   isPremium: false,
   currentPeriodEndUtc: null,
   cancelAtPeriodEnd: false,

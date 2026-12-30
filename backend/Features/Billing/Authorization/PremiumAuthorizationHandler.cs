@@ -18,7 +18,7 @@ public sealed class PremiumAuthorizationHandler(BillingService billing)
         if (context.User.Identity?.IsAuthenticated != true || string.IsNullOrEmpty(userId)) return;
 
         var ct = (context.Resource as HttpContext)?.RequestAborted ?? CancellationToken.None;
-        if ((await billing.GetEntitlementsAsync(userId, ct)).IsPremium)
+        if (await billing.HasPremiumAsync(userId, ct))
             context.Succeed(requirement);
     }
 }

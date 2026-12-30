@@ -11,6 +11,7 @@ import { renderPage } from '../support/renderPage'
 const account = () => screen.getByRole('link', { name: 'Account' })
 const premium = {
   plan: 'Premium',
+  canManageBilling: true,
   isPremium: true,
   currentPeriodEndUtc: '2099-12-24T12:00:00Z',
   cancelAtPeriodEnd: false,
@@ -36,7 +37,11 @@ function signedIn(
           },
         }),
       )
-    if (url === '/api/billing/checkout') return post(init)
+    if (
+      url === '/api/billing/checkout' ||
+      url === '/api/billing/portal-session'
+    )
+      return post(init)
     return Promise.resolve(jsonResponse({}, 404))
   })
   return post
@@ -114,7 +119,7 @@ describe('Premium plans', () => {
     await screen.findByText('Current plan')
     expect(account()).toHaveAccessibleDescription('Premium')
     expect(premiumCard().getByText('Current plan')).toBeVisible()
-    expect(screen.queryByText(/Access ends on/)).toBeNull()
+    expect(screen.getByText(/Access ends on 24 December 2099/)).toBeVisible()
     expect(screen.queryByText('Upgrade to Premium')).toBeNull()
   })
 
@@ -171,6 +176,7 @@ describe('Premium plans', () => {
   it.each([
     { ...premium, currentPeriodEndUtc: '2020-01-01T00:00:00Z' },
     { ...premium, isPremium: false },
+    { ...free, canManageBilling: 'true' },
   ])('rejects expired or inconsistent access %#', async (data) => {
     signedIn(undefined, async () => jsonResponse({ data }))
     await renderPage('/premium')
@@ -201,7 +207,7 @@ describe('Premium checkout', () => {
   })
 
   it.each(['/premium', '/premium?checkout=success'])(
-    'shows only the badge and sandbox notice for subscribers on %s',
+    'shows renewal and billing controls for subscribers on %s',
     async (path) => {
       signedIn(undefined, async () => jsonResponse({ data: premium }))
       await renderPage(path)
@@ -212,11 +218,12 @@ describe('Premium checkout', () => {
           'Stripe Checkout uses test cards only. No real money is charged.',
         ),
       ).toBeVisible()
-      expect(premiumCard().queryByRole('button')).toBeNull()
       expect(
-        screen.queryByText(
-          /Premium is active|Renews on|Welcome back from Checkout/,
-        ),
+        premiumCard().getByRole('button', { name: 'Manage subscription' }),
+      ).toBeVisible()
+      expect(screen.getByText(/Renews on/)).toBeVisible()
+      expect(
+        screen.queryByText(/Premium is active|Welcome back from Checkout/),
       ).toBeNull()
     },
   )
@@ -277,6 +284,82 @@ describe('Premium checkout', () => {
     expect(post).toHaveBeenCalledTimes(2)
   })
 
+  it('offers payment recovery on Free and rejects unsafe portal URLs', async () => {
+    const post = signedIn(
+      Promise.resolve(
+        jsonResponse({
+          data: {
+            portalUrl: 'https://billing.stripe.com.example.test/p/session/test',
+          },
+        }),
+      ),
+      async () => jsonResponse({ data: { ...free, canManageBilling: true } }),
+    )
+    const { user } = await renderPage('/premium')
+    const manage = await screen.findByRole('button', {
+      name: 'Manage subscription',
+    })
+    expect(screen.queryByText('Upgrade to Premium')).toBeNull()
+    await user.click(manage)
+    expect(
+      await screen.findByText(/Unable to open subscription management/),
+    ).toBeVisible()
+    expect(manage).toBeEnabled()
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(account()).not.toHaveAccessibleDescription('Premium')
+  })
+
+  it('discards a pending portal redirect after an account switch', async () => {
+    const pending = pendingResponse()
+    const post = signedIn(
+      pending.response,
+      vi
+        .fn(async () => jsonResponse({ data: free }))
+        .mockResolvedValueOnce(jsonResponse({ data: premium })),
+    )
+    const { user, queryClient } = await renderPage('/premium')
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const button = await screen.findByRole('button', {
+      name: 'Manage subscription',
+    })
+    await user.click(button)
+    await waitFor(() => expect(button).toBeDisabled())
+    expect(post).toHaveBeenCalledTimes(1)
+    act(() => {
+      queryClient.setQueryData(['session'], {
+        id: 'bob',
+        email: 'bob@example.test',
+      })
+    })
+    await screen.findByText('Upgrade to Premium')
+    pending.finish(
+      jsonResponse({
+        data: { portalUrl: 'https://billing.stripe.com/p/session/test' },
+      }),
+    )
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('refreshes after a delayed cancellation and restores renewal after reversal', async () => {
+    const load = vi
+      .fn(async () => jsonResponse({ data: premium }))
+      .mockResolvedValueOnce(jsonResponse({ data: premium }))
+      .mockResolvedValueOnce(
+        jsonResponse({ data: { ...premium, cancelAtPeriodEnd: true } }),
+      )
+    signedIn(undefined, load)
+    const { user } = await renderPage('/premium?portal=return')
+    await screen.findByText(/Renews on/)
+    expect(load).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByText('Refresh subscription'))
+    await screen.findByText(/Access ends on/)
+    await user.click(screen.getByText('Refresh subscription'))
+    await screen.findByText(/Renews on/)
+    expect(load).toHaveBeenCalledTimes(3)
+  })
+
   it('rejects an unexpected checkout destination and allows retry', async () => {
     signedIn(
       Promise.resolve(
@@ -313,6 +396,16 @@ describe('Subscription timing', () => {
   }
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('checks a portal return once without polling or granting Premium', async () => {
+    const load = vi.fn(async () => jsonResponse({ data: free }))
+    const { post } = await start(load, '/premium?portal=return')
+    await advance(300_000)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByText('Upgrade to Premium')).toBeVisible()
+    expect(screen.queryByText('Manage subscription')).toBeNull()
   })
 
   it.each([free, premium])(

@@ -46,13 +46,38 @@ public class BillingController(BillingService billing) : BaseApiController
         }
     }
 
+    private bool HasBodyOrQuery() =>
+        Request.QueryString.HasValue || Request.ContentLength > 0 ||
+        HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true;
+
+    [HttpPost("portal-session")]
+    public async Task<IActionResult> PortalSession(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId)) return Unauthorized();
+        if (HasBodyOrQuery())
+            return Problem(statusCode: 400, title: "Portal accepts no body or query parameters.");
+
+        try
+        {
+            var url = await billing.StartPortalAsync(userId, ct);
+            if (url is null)
+                return Problem(statusCode: 409, title: "No eligible billing account is available.");
+            return Ok(new { data = new PortalSessionDto(url) });
+        }
+        catch (PortalProviderException ex)
+        {
+            return Problem(statusCode: ex.Temporary ? 503 : 502,
+                title: "Could not open subscription management. Please try again later.");
+        }
+    }
+
     [HttpPost("checkout")]
     public async Task<IActionResult> Checkout(CancellationToken ct)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(userId)) return Unauthorized();
-        if (Request.QueryString.HasValue || Request.ContentLength > 0 ||
-            HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+        if (HasBodyOrQuery())
             return Problem(statusCode: 400, title: "Checkout accepts no body or query parameters.");
 
         try

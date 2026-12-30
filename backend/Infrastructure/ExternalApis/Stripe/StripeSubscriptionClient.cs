@@ -29,7 +29,7 @@ public sealed class StripeSubscriptionClient(SubscriptionService subscriptions,
 
             return new(subscription.Metadata?.GetValueOrDefault("userId") ?? "", subscription.CustomerId,
                 item.Price.Id, item.Price.ProductId, subscription.Status, item.CurrentPeriodEnd.ToUniversalTime(),
-                subscription.CancelAtPeriodEnd);
+                subscription.CancelAtPeriodEnd || subscription.CancelAt == item.CurrentPeriodEnd);
         }
         catch (Exception ex) when (ex is StripeException or HttpRequestException or OperationCanceledException
             or TimeoutException or System.Text.Json.JsonException or Newtonsoft.Json.JsonException)

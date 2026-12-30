@@ -39,6 +39,11 @@ builder.Services.AddSingleton(sp =>
     new Stripe.StripeClient(sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey));
 builder.Services.AddSingleton(sp => new Stripe.Checkout.SessionService(sp.GetRequiredService<Stripe.StripeClient>()));
 builder.Services.AddSingleton(sp => new Stripe.SubscriptionService(sp.GetRequiredService<Stripe.StripeClient>()));
+// Disable automatic retries for portal creation without changing Checkout or webhook lookups.
+builder.Services.AddSingleton(sp => new Stripe.BillingPortal.SessionService(new Stripe.StripeClient(
+    sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey,
+    httpClient: new Stripe.SystemNetHttpClient(maxNetworkRetries: 0))));
+builder.Services.AddSingleton<StripePortalClient>();
 builder.Services.AddSingleton<StripeSubscriptionClient>();
 builder.Services.AddSingleton<StripeWebhookVerifier>();
 builder.Services.AddSingleton<IStripeCheckoutClient, StripeCheckoutClient>();

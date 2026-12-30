@@ -63,23 +63,27 @@ function usePeriodEnd(
 }
 
 export function usePlanState() {
-  const checkoutSuccess = useLocation({
-    select: ({ pathname, searchStr }) =>
-      pathname === '/premium' &&
-      new URLSearchParams(searchStr).get('checkout') === 'success',
+  const billingReturn = useLocation({
+    select: ({ pathname, searchStr }) => {
+      if (pathname !== '/premium') return null
+      const params = new URLSearchParams(searchStr)
+      if (params.get('checkout') === 'success') return 'checkout'
+      return params.get('portal') === 'return' ? 'portal' : null
+    },
   })
+  const checkoutSuccess = billingReturn === 'checkout'
   const session = useSession()
   const userId = session.isSuccess ? session.data?.id : undefined
   const client = useQueryClient()
   const [account, setAccount] = useState(userId)
-  const [wasSuccess, setWasSuccess] = useState(checkoutSuccess)
-  const [checkoutVisit, setCheckoutVisit] = useState(0)
+  const [previousReturn, setPreviousReturn] = useState(billingReturn)
+  const [billingVisit, setBillingVisit] = useState(0)
   const [phase, setPhase] = useState<Confirmation>(
     checkoutSuccess ? 'checking' : 'finished',
   )
-  if (wasSuccess !== checkoutSuccess) {
-    setWasSuccess(checkoutSuccess)
-    if (checkoutSuccess) setCheckoutVisit(checkoutVisit + 1)
+  if (previousReturn !== billingReturn) {
+    setPreviousReturn(billingReturn)
+    if (billingReturn) setBillingVisit(billingVisit + 1)
     setPhase(checkoutSuccess ? 'checking' : 'finished')
   }
   // A return belongs only to the first signed-in account on this visit.
@@ -90,8 +94,8 @@ export function usePlanState() {
   const checking = phase === 'checking' && !!userId
   const deadline = useRef(0)
   const query = useQuery({
-    // Start fresh on entry to Checkout confirmation. Keep its result on exit.
-    queryKey: ['entitlements', userId, checkoutVisit],
+    // Start fresh on each billing return. Keep its result on exit.
+    queryKey: ['entitlements', userId, billingVisit],
     enabled: !!userId && phase !== 'timeout',
     gcTime: 0,
     retry: false,
@@ -143,15 +147,16 @@ export function usePlanState() {
     const timer = window.setTimeout(() => {
       setPhase('timeout')
       void client.cancelQueries({
-        queryKey: ['entitlements', userId, checkoutVisit],
+        queryKey: ['entitlements', userId, billingVisit],
         exact: true,
       })
     }, confirmationWindow)
     return () => window.clearTimeout(timer)
-  }, [client, userId, waiting, checkoutVisit])
+  }, [client, userId, waiting, billingVisit])
 
   return {
     session,
+    portalReturn: billingReturn === 'portal',
     planCacheKey: displayPlan?.plan,
     displayPlan: phase === 'finished' ? displayPlan : undefined,
     entitlements: confirmed && phase === 'finished' ? displayPlan : undefined,

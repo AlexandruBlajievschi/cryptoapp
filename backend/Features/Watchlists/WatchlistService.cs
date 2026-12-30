@@ -20,7 +20,7 @@ public class WatchlistService(AppDbContext db, MarketService market, BillingServ
     }
 
     private async Task<PlanLimits> LimitsAsync(string userId, CancellationToken ct) =>
-        (await billing.GetEntitlementsAsync(userId, ct)).IsPremium ? PlanLimits.Premium : PlanLimits.Free;
+        await billing.HasPremiumAsync(userId, ct) ? PlanLimits.Premium : PlanLimits.Free;
 
     private IQueryable<Watchlist> Accessible(string userId, PlanLimits limits) =>
         db.Watchlists.Where(list => list.UserId == userId && (list.IsDefault || limits.Lists > 1));

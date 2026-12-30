@@ -7,21 +7,59 @@ using Microsoft.Extensions.Options;
 
 namespace backend.Features.Billing;
 
-public class BillingService(IStripeCheckoutClient stripe, AppDbContext db,
+public class BillingService(IStripeCheckoutClient stripe, StripePortalClient portal, AppDbContext db,
     StripeWebhookVerifier verifier, StripeSubscriptionClient subscriptions, IOptions<StripeOptions> options,
     TimeProvider clock, ILogger<BillingService> logger)
 {
-    public async Task<EntitlementsDto> GetEntitlementsAsync(string userId, CancellationToken ct)
+    private IQueryable<BillingSubscription> ActiveSubscriptions(string userId)
     {
         var now = clock.GetUtcNow();
         var priceId = options.Value.PriceId;
-        return await db.BillingSubscriptions.AsNoTracking()
+        return db.BillingSubscriptions.AsNoTracking()
             .Where(s => s.UserId == userId && s.StripePriceId == priceId &&
-                        s.Status == "active" && s.CurrentPeriodEndUtc > now)
+                        s.Status == "active" && s.CurrentPeriodEndUtc > now);
+    }
+
+    public Task<bool> HasPremiumAsync(string userId, CancellationToken ct) =>
+        ActiveSubscriptions(userId).AnyAsync(ct);
+
+    public async Task<EntitlementsDto> GetEntitlementsAsync(string userId, CancellationToken ct)
+    {
+        var plan = await ActiveSubscriptions(userId)
             .OrderByDescending(s => s.CurrentPeriodEndUtc)
             .ThenBy(s => s.CancelAtPeriodEnd)
-            .Select(s => new EntitlementsDto(s.CurrentPeriodEndUtc, s.CancelAtPeriodEnd))
-            .FirstOrDefaultAsync(ct) ?? new EntitlementsDto(null, false);
+            .Select(s => new { s.CurrentPeriodEndUtc, s.CancelAtPeriodEnd })
+            .FirstOrDefaultAsync(ct);
+        var customer = await PortalCustomerAsync(userId, ct);
+        return new(plan?.CurrentPeriodEndUtc, plan?.CancelAtPeriodEnd ?? false, customer != null);
+    }
+
+    private async Task<string?> PortalCustomerAsync(string userId, CancellationToken ct)
+    {
+        // A portal exposes the whole customer, including historical subscriptions.
+        var now = clock.GetUtcNow();
+        var candidates = await db.BillingSubscriptions.AsNoTracking()
+            .Where(s => s.UserId == userId && s.StripePriceId == options.Value.PriceId &&
+                        ((s.Status == "active" && s.CurrentPeriodEndUtc > now) ||
+                         s.Status == "past_due" || s.Status == "unpaid"))
+            .Select(s => s.StripeCustomerId)
+            .Distinct()
+            .Take(2)
+            .Select(id => new
+            {
+                Id = id,
+                Shared = db.BillingSubscriptions.Any(other => other.StripeCustomerId == id && other.UserId != userId)
+            })
+            .ToListAsync(ct);
+        if (candidates.Count != 1 || candidates[0].Shared || string.IsNullOrWhiteSpace(candidates[0].Id))
+            return null;
+        return candidates[0].Id;
+    }
+
+    public async Task<string?> StartPortalAsync(string userId, CancellationToken ct)
+    {
+        var customer = await PortalCustomerAsync(userId, ct);
+        return customer is null ? null : await portal.CreateAsync(customer, ct);
     }
 
     // A null URL means another subscription or an unconfirmed Checkout blocks purchase.

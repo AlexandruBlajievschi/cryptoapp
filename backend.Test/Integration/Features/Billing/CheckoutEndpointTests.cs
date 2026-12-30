@@ -35,7 +35,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         client.DefaultRequestHeaders.Add(header, data.GetProperty("requestToken").GetString());
     }
 
-    private static async Task<string> Login(HttpClient client, string? email = null, bool register = true)
+    internal static async Task<string> Login(HttpClient client, string? email = null, bool register = true)
     {
         await Token(client);
         var account = new { email = email ?? $"{Guid.NewGuid():N}@example.test", password = "LocalTest!123456" };
@@ -138,7 +138,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         var data = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
-        Assert.Equal(4, data.EnumerateObject().Count());
+        Assert.Equal(5, data.EnumerateObject().Count());
         Assert.Equal(premium, data.GetProperty("isPremium").GetBoolean());
         Assert.Equal(premium ? "Premium" : "Free", data.GetProperty("plan").GetString());
         Assert.Equal(cancel, data.GetProperty("cancelAtPeriodEnd").GetBoolean());
@@ -217,6 +217,12 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         await AssertAccess(client, true, cancel: true);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
         _stripe.CancelAtPeriodEnd = false;
+        _stripe.CancelAt = 1900000000;
+        await DeliverSubscription(client, "updated");
+        await AssertAccess(client, true, cancel: true);
+        _stripe.CancelAt = null;
+        await DeliverSubscription(client, "updated");
+        await AssertAccess(client, true);
         _stripe.SubscriptionStatus = "canceled";
         await DeliverSubscription(client, "deleted");
         await AssertAccess(client, false);
@@ -311,6 +317,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         public string SubscriptionId = "sub_original";
         public string SubscriptionStatus = "active";
         public bool CancelAtPeriodEnd;
+        public long? CancelAt;
         public int? Failure;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -335,7 +342,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
                     Content = JsonContent.Create(new
                     {
                         id = SubscriptionId, customer = "cus_1", status = SubscriptionStatus,
-                        cancel_at_period_end = CancelAtPeriodEnd,
+                        cancel_at_period_end = CancelAtPeriodEnd, cancel_at = CancelAt,
                         metadata = new { userId = QueryHelpers.ParseQuery(Body)["client_reference_id"].ToString() },
                         items = new { data = new[] { new { current_period_end = 1900000000,
                             price = new { id = "price_fake", product = "prod_fake" } } } }

@@ -19,6 +19,7 @@ it('shows Checkout confirmation until the subscription is active', async ({
       json: {
         data: {
           plan: active ? 'Premium' : 'Free',
+          canManageBilling: active,
           isPremium: active,
           currentPeriodEndUtc: active ? '2099-12-24T12:00:00Z' : null,
           cancelAtPeriodEnd: false,
@@ -83,6 +84,7 @@ it('keeps the same crown and plan badge through a delayed session check', async 
       json: {
         data: {
           plan: premium ? 'Premium' : 'Free',
+          canManageBilling: premium,
           isPremium: premium,
           currentPeriodEndUtc: premium ? '2099-12-24T12:00:00Z' : null,
           cancelAtPeriodEnd: false,
@@ -160,6 +162,7 @@ it('keeps the plan comparison readable and rechecks access at expiry', async ({
       json: {
         data: {
           plan: active ? 'Premium' : 'Free',
+          canManageBilling: active,
           isPremium: active,
           currentPeriodEndUtc: active ? end : null,
           cancelAtPeriodEnd: active,

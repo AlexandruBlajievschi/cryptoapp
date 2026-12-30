@@ -225,11 +225,40 @@ FROM "ProcessedStripeEvents" ORDER BY "ProcessedAtUtc" DESC LIMIT 20;
    the flag changes while the subscription remains active. Retrying Upgrade
    should still return 409. Cancel immediately in the sandbox and wait for
    the deletion webhook to return 200. Expect the same row to become `canceled`.
-5. Without restarting or refreshing, click Upgrade again. If no other
+5. Reload the Premium page and click Upgrade again. If no other
    subscription is active or pending, expect a new Checkout URL. Complete
    the sandbox purchase and verify the same user now has both the old
    canceled row and a new active row with a different Stripe subscription ID.
 6. Restart the API and repeat both queries. The records should persist.
+
+## Stripe Customer Portal (CG-035)
+
+These manual checks create sandbox sessions and change test subscriptions.
+Use only an authorized sandbox and disposable accounts. Keep session links
+private. Automated tests use fakes and need no Stripe credentials.
+
+1. In the same Stripe sandbox as Checkout, save the default
+   [portal configuration](https://docs.stripe.com/customer-management/integrate-customer-portal).
+   Enable payment method updates and cancellation at period end. Leave
+   plan switching disabled and use the standard Stripe billing domain.
+   Keep [webhook forwarding](#stripe-webhooks-cg-031) running.
+2. Complete sandbox Checkout with two different app accounts in separate
+   browser profiles. Open **Manage subscription** on each Premium page.
+   Compare each subscription with its own sandbox customer and the rows
+   from the query above. Try the rejected overrides in [Billing.http](docs/api/Billing.http).
+3. Schedule cancellation for one account. Return to the app and check
+   **Access ends on** and continued Premium access. If the return precedes
+   the signed update, use **Refresh subscription** after delivery. Verify
+   the other account is unchanged. Reverse the cancellation and check
+   **Renews on** after the next update.
+4. On a disposable subscription, cancel immediately from the sandbox
+   dashboard. Wait for the deletion webhook and reload. Expect Free and
+   a new Checkout option. For a separate past-due test subscription,
+   verify Free access with billing management available. Restore payment
+   in the sandbox and confirm Premium only after an active update.
+5. Block `/api/billing/portal-session` in browser developer tools and click
+   **Manage subscription** on the remaining active account. Check the
+   inline error, unchanged plan and navigation to lessons. Unblock and retry.
 
 ## Premium entitlements (CG-032)
 

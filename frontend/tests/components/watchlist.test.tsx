@@ -44,6 +44,7 @@ function arrange(coinIds: number[] = []) {
             data: state.premium
               ? {
                   plan: 'Premium',
+                  canManageBilling: true,
                   isPremium: true,
                   currentPeriodEndUtc: '2099-01-01T00:00:00Z',
                   cancelAtPeriodEnd: false,
@@ -402,6 +403,7 @@ it('never switches a coin action to the default list during a pending plan refre
   pending.finish(
     jsonResponse({
       data: {
+        canManageBilling: true,
         isPremium: true,
         plan: 'Premium',
         currentPeriodEndUtc: '2099-01-01T00:00:00Z',

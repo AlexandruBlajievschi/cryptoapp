@@ -10,6 +10,7 @@ async function openPortfolio(page: Page) {
       json: {
         data: {
           plan: premium ? 'Premium' : 'Free',
+          canManageBilling: premium,
           isPremium: premium,
           currentPeriodEndUtc: premium ? '2099-01-01T00:00:00Z' : null,
           cancelAtPeriodEnd: false,

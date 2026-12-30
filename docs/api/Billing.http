@@ -76,3 +76,19 @@ GET {{backend_HostAddress}}/api/billing/entitlements
 
 ### 12. Development only. No body. Guest 401, Free 403, Premium 200.
 GET {{backend_HostAddress}}/api/billing/premium-check
+
+### 13. Customer and redirect overrides return 400 with a valid token.
+POST {{backend_HostAddress}}/api/billing/portal-session
+RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
+Content-Type: application/json
+
+{"customer":"cus_other","returnUrl":"https://example.test"}
+
+### 14. Query overrides also return 400.
+POST {{backend_HostAddress}}/api/billing/portal-session?customer=cus_other
+RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
+
+### 15. Authorized sandbox only. Creates a private session for the signed-in customer.
+# No body. Guest 401, no eligible customer 409, eligible 200 with data.portalUrl.
+POST {{backend_HostAddress}}/api/billing/portal-session
+RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
