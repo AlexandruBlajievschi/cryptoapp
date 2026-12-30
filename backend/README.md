@@ -8,7 +8,8 @@ See [database setup and persistence checks](../docs/Local_PostgreSQL.md).
 the root `.env` with the same `POSTGRES_*` settings Compose uses. Development
 startup applies migrations automatically after you start PostgreSQL with Compose.
 The backend reads this file in
-Development. Configure the required [Stripe sandbox settings](../README.md#stripe-sandbox-cg-029)
+Development. Configure the required [CoinMarketCap key](#local-secrets)
+and [Stripe sandbox settings](../README.md#stripe-sandbox-cg-029)
 in the same file. No user-secrets copy is required. Existing market API tests do not
 require Docker.
 
@@ -557,8 +558,13 @@ empty results and unavailable sentiment omit both headers. The JSON is unchanged
 
 With the API running, send `GET http://localhost:5123/api/market/coins`.
 This endpoint requests the top 50 coins in USD from
-CoinMarketCap's [keyless public API](https://coinmarketcap.com/api/documentation/pro-api-reference/keyless-public-api/).
-No API key is required. A cache miss requires internet access and consumes provider quota.
+CoinMarketCap's [authenticated API](https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency).
+The backend sends the key in the `X-CMC_PRO_API_KEY` header for
+`/v3/cryptocurrency/listings/latest` and `/v3/cryptocurrency/quotes/latest`.
+Cache misses require internet access and consume account quota.
+To check both operations after a restart, request `/api/market/coins/1` first,
+then `/api/market/coins`. Expect 200 and `X-Cache: MISS` for both. Repeat
+the first request within five minutes and expect `X-Cache: HIT`.
 
 The response contains a `data` array of application-owned `CoinDto` objects,
 mapped from provider models. Pagination and fetching a single coin by ID are
@@ -726,7 +732,12 @@ live provider requests.
 
 ### Local secrets
 
-No secrets are required for the keyless market endpoint.
+Get a Basic API key from the [CoinMarketCap developer portal](https://pro.coinmarketcap.com/).
+Add `CoinMarketCap__ApiKey` from `.env.example` to the ignored root `.env`,
+fill in the value locally and restart the API. Startup requires a nonempty key.
+An environment variable with the same name overrides the file and works outside
+Development. Keep the key out of frontend settings, URLs and version control.
+Rotate exposed keys in the provider portal. Automated tests use a fake key.
 
 Local database credentials live in the ignored root `.env`, shared by Compose
 and the backend in Development. Never commit actual credentials. Outside

@@ -56,6 +56,35 @@ public class MarketEndpointTests : IDisposable
         _factory.Dispose();
     }
 
+    [Theory]
+    [InlineData(ListUrl, "listings/latest")]
+    [InlineData(DetailUrl, "quotes/latest")]
+    public async Task Market_AuthenticatesOnlyInProviderHeader(string url, string operation)
+    {
+        var handler = new FakeHttpMessageHandler(HttpStatusCode.OK, Listings(CompleteCoin));
+        _providerHandler = handler;
+
+        using var response = await _client.GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(handler.ReceivedFakeMarketKey);
+        Assert.NotNull(handler.LastRequestUri);
+        Assert.Equal($"https://pro-api.coinmarketcap.com/v3/cryptocurrency/{operation}",
+            handler.LastRequestUri.GetLeftPart(UriPartial.Path));
+        Assert.DoesNotContain("fake-cmc-key", handler.LastRequestUri.Query);
+        Assert.False(response.Headers.Contains("X-CMC_PRO_API_KEY"));
+        Assert.DoesNotContain("fake-cmc-key", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Market_InvalidCredentialsReturnSafeProviderError()
+    {
+        _providerHandler = new FakeHttpMessageHandler(HttpStatusCode.Unauthorized, "Rejected fake-cmc-key");
+        using var response = await _client.GetAsync(ListUrl);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.DoesNotContain("fake-cmc-key", await response.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task GetMarket_ReturnsMappedCoins()
     {

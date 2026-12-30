@@ -11,7 +11,7 @@ public class CoinMarketCapClientTests
 
     private static HttpClient CreateClient(HttpMessageHandler handler)
     {
-        return new HttpClient(handler) { BaseAddress = new Uri("https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/") };
+        return new HttpClient(handler) { BaseAddress = new Uri("https://pro-api.coinmarketcap.com/v3/cryptocurrency/") };
     }
 
     [Fact]

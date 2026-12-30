@@ -30,7 +30,8 @@ public class ApiWebApplicationFactory : WebApplicationFactory<Program>
             new Dictionary<string, string?>
             {
                 ["Database:ApplyMigrationsOnStartup"] = "false",
-                // Development hosts must never use a developer's local billing credentials.
+                // Development hosts must never use a developer's local provider credentials.
+                ["CoinMarketCap:ApiKey"] = "fake-cmc-key",
                 ["Stripe:SecretKey"] = "sk_test_fake",
                 ["Stripe:WebhookSecret"] = "whsec_fake",
                 ["Stripe:ProductId"] = "prod_fake",

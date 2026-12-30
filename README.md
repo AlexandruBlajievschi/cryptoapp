@@ -24,7 +24,8 @@ A cryptocurrency application with a .NET backend and frontend.
 
 Install frontend dependencies once with `npm --prefix frontend install`. Then run
 these commands from the repository root after configuring `.env` as
-described in [Local PostgreSQL setup](docs/Local_PostgreSQL.md) and
+described in [Local PostgreSQL setup](docs/Local_PostgreSQL.md),
+[CoinMarketCap setup](backend/README.md#local-secrets) and
 [Stripe sandbox](#stripe-sandbox-cg-029).
 
 ```bash

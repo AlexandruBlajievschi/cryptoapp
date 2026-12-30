@@ -109,11 +109,21 @@ builder.Services.AddScoped<CreateWatchlistRequestValidator>();
 builder.Services.AddScoped<AddCoinRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinsRequestValidator>();
 builder.Services.AddScoped<GetMarketCoinRequestValidator>();
-builder.Services.AddHttpClient<CoinMarketCapClient>(client =>
+builder.Services.AddOptions<CoinMarketCapOptions>()
+    .BindConfiguration("CoinMarketCap")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.ApiKey)
+        && options.ApiKey.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'),
+        "A valid CoinMarketCap:ApiKey is required.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<CoinMarketCapClient>((services, client) =>
 {
-    client.BaseAddress = new Uri("https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/");
+    var options = services.GetRequiredService<IOptions<CoinMarketCapOptions>>().Value;
+    client.BaseAddress = new Uri("https://pro-api.coinmarketcap.com/v3/cryptocurrency/");
+    client.DefaultRequestHeaders.Add("X-CMC_PRO_API_KEY", options.ApiKey);
     client.Timeout = TimeSpan.FromSeconds(10);
-});
+})
+    .RedactLoggedHeaders(_ => true)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 

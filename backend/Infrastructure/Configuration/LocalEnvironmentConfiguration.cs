@@ -16,6 +16,7 @@ public static class LocalEnvironmentConfiguration
         // Match ASP.NET configuration keys without exporting secrets to the process.
         var values = DotNetEnv.Env.NoEnvVars().Load(path)
             .Where(pair => pair.Key.StartsWith("POSTGRES_", StringComparison.Ordinal)
+                || pair.Key.Equals("CoinMarketCap__ApiKey", StringComparison.OrdinalIgnoreCase)
                 || pair.Key.StartsWith("Stripe__", StringComparison.OrdinalIgnoreCase))
             .Select(pair => new KeyValuePair<string, string?>(
                 pair.Key.Replace("__", ConfigurationPath.KeyDelimiter), pair.Value));
