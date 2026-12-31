@@ -2,6 +2,7 @@ using System.Net;
 using backend.Features.Markets;
 using backend.Features.Markets.Contracts;
 using System.Text.Json;
+using backend.Test.TestDoubles;
 using backend.Features.Markets.Exceptions;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
 using backend.Test.TestDoubles.Http;
@@ -15,6 +16,7 @@ namespace backend.Test.Unit.Infrastructure.ExternalApis.CoinMarketCap;
 
 public class CoinMarketCapClientTests : IDisposable
 {
+    private readonly RecordingLogger<CoinMarketCapClient> _log = new();
     private readonly MemoryCache _memory = new(new MemoryCacheOptions());
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly CoinMarketCapOptions _settings = new()
@@ -36,7 +38,7 @@ public class CoinMarketCapClientTests : IDisposable
             ["ProviderCache:CoinMarketCap"] = "00:05:00",
             ["ProviderCache:CoinMarketCapStaleWindow"] = "00:10:00"
         }).Build();
-        _cache = new ProviderCache(_memory, config, _clock);
+        _cache = new ProviderCache(_memory, config, _clock, new RecordingLogger<ProviderCache>());
     }
 
     public void Dispose() => _memory.Dispose();
@@ -73,6 +75,8 @@ public class CoinMarketCapClientTests : IDisposable
         _clock.Advance(TimeSpan.FromSeconds(29));
         await Assert.ThrowsAsync<MarketCircuitOpenException>(Fetch);
         Assert.Equal(7, handler.Calls);
+        Assert.Equal(handler.Calls, _log.Attempts.Count());
+        Assert.Equal(2, _log.Events.Count(e => e.Fields.GetValueOrDefault("Reason") is "CircuitOpen"));
         _clock.Advance(TimeSpan.FromSeconds(1));
         await Fetch();
     }
@@ -161,7 +165,7 @@ public class CoinMarketCapClientTests : IDisposable
     {
         var handler = new PendingQuoteHandler();
         using var http = CreateClient(handler);
-        var market = new MarketService(CreateMarketClient(http), _cache);
+        var market = new MarketService(CreateMarketClient(http), _cache, new RecordingLogger<MarketService>());
         var coin = new CoinDto
         {
             Id = 1, Name = "Test", Symbol = "T", Rank = 1, PriceUsd = 2,
@@ -240,7 +244,7 @@ public class CoinMarketCapClientTests : IDisposable
 
     private CoinMarketCapClient CreateMarketClient(HttpClient client) =>
         new(client, _cache, _clock, Options.Create(_settings),
-            new CoinMarketCapCircuitBreaker(_clock, Options.Create(_settings)));
+            new CoinMarketCapCircuitBreaker(_clock, Options.Create(_settings)), _log);
 
     private static HttpResponseMessage Response(int status, string? retryAfter = null, string body = """{"data":[]}""")
     {
@@ -287,6 +291,9 @@ public class CoinMarketCapClientTests : IDisposable
         await Assert.ThrowsAsync<MarketDataProviderException>(() =>
             CreateMarketClient(http).GetListingsAsync(default, 1, 50).WaitAsync(TimeSpan.FromSeconds(2)));
         Assert.Equal(1, handler.Calls);
+        Assert.Equal(status, Assert.Single(_log.Attempts).Fields["StatusCode"]);
+        var failure = Assert.Single(_log.Events, e => e.Name == "ProviderFailure");
+        Assert.Equal(status == 200 ? "InvalidPayload" : "RequestFailed", failure.Fields["Reason"]);
     }
 
     [Theory]
@@ -311,6 +318,8 @@ public class CoinMarketCapClientTests : IDisposable
     [Theory]
     [InlineData("1", 1009)]
     [InlineData("1", 1010)]
+    [InlineData(null, 1010)]
+    [InlineData("120", 1009)]
     [InlineData("10", 1008)]
     [InlineData(null, 1008)]
     [InlineData("invalid", 1008)]
@@ -323,6 +332,67 @@ public class CoinMarketCapClientTests : IDisposable
         await Assert.ThrowsAsync<MarketDataProviderRateLimitException>(() =>
             CreateMarketClient(http).GetListingsAsync(default, 1, 50).WaitAsync(TimeSpan.FromSeconds(2)));
         Assert.Equal(1, handler.Calls);
+        Assert.Equal(429, Assert.Single(_log.Attempts).Fields["StatusCode"]);
+        var expected = code switch
+        {
+            1009 => "DailyQuotaExceeded",
+            1010 => "MonthlyQuotaExceeded",
+            _ => "RateLimited"
+        };
+        Assert.Equal(expected, Assert.Single(_log.Events, e => e.Name == "ProviderFailure").Fields["Reason"]);
+    }
+
+    [Fact]
+    public async Task QuotaResponseWithByteOrderMarkStillPreventsRetry()
+    {
+        _settings.MaxRetries = 2;
+        var handler = new ScriptedMarketHandler(_ => Response(429, "1",
+            "\uFEFF" + """{"status":{"error_code":1010}}"""));
+        using var http = CreateClient(handler);
+        await Assert.ThrowsAsync<MarketDataProviderRateLimitException>(() =>
+            CreateMarketClient(http).GetListingsAsync(default, 1, 50).WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(1, handler.Calls);
+        Assert.Contains(_log.Events, e => e.Fields.GetValueOrDefault("Reason") is "MonthlyQuotaExceeded");
+    }
+
+    [Fact]
+    public async Task LogsOneTimedAttemptPerSendWithoutHeadersOrProviderDetails()
+    {
+        _settings.MaxRetries = 2;
+        var handler = new ScriptedMarketHandler(call => call < 3
+            ? Response(500, body: "private-body") : Response(200));
+        using var http = CreateClient(handler);
+        http.DefaultRequestHeaders.Add("X-CMC_PRO_API_KEY", "private-key");
+        var pending = CreateMarketClient(http).GetListingsAsync(default, 1, 50);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await pending.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(3, handler.Calls);
+        Assert.Equal(handler.Calls, _log.Attempts.Count());
+        Assert.Equal(new[] { 1, 2, 3 }, _log.Attempts.Select(e => (int)e.Fields["Attempt"]!));
+        Assert.Equal(new[] { 500, 500, 200 }, _log.Attempts.Select(e => (int)e.Fields["StatusCode"]!));
+        Assert.All(_log.Events, e =>
+        {
+            Assert.Equal(Provider.CoinMarketCap, e.Fields["Provider"]);
+            Assert.Equal("Listings", e.Fields["Operation"]);
+            Assert.True(Assert.IsType<double>(e.Fields["DurationMs"]) >= 0);
+            Assert.Null(e.Exception);
+            Assert.DoesNotContain("private-", e.Message);
+            Assert.DoesNotContain("https://", e.Message);
+            Assert.DoesNotContain(e.Fields.Values, value => value?.ToString()?.Contains("private-") == true);
+        });
+    }
+
+    [Fact]
+    public async Task CallerCancellationIsNotLoggedAsTimeout()
+    {
+        using var http = CreateClient(new PendingQuoteHandler());
+        using var caller = new CancellationTokenSource();
+        var pending = CreateMarketClient(http).GetCoinByIdAsync(caller.Token, 1);
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        Assert.Equal("Cancelled", Assert.Single(_log.Events).Fields["Outcome"]);
     }
 
     [Fact]

@@ -115,15 +115,43 @@ public class BillingService(IStripeCheckoutClient stripe, StripePortalClient por
 
     public async Task ProcessWebhookAsync(string body, string signature, CancellationToken ct)
     {
-        var notification = verifier.Verify(body, signature);
-        if (notification is null) return;
+        SubscriptionEvent? notification = null;
+        try
+        {
+            notification = verifier.Verify(body, signature);
+            if (notification is null)
+            {
+                BillingLog.Webhook(logger, "Ignored");
+                return;
+            }
 
+            var processed = await SynchronizeAsync(notification, ct);
+            BillingLog.Webhook(logger, processed ? "Processed" : "Duplicate", notification.Type);
+        }
+        catch (Exception error)
+        {
+            var outcome = error switch
+            {
+                InvalidWebhookException when notification is null => "Rejected",
+                InvalidWebhookException => "ValidationFailed",
+                SubscriptionUnavailableException => "ProviderFailed",
+                DbUpdateException or System.Data.Common.DbException => "PersistenceFailed",
+                OperationCanceledException when ct.IsCancellationRequested => "Cancelled",
+                _ => "UnexpectedFailure"
+            };
+            BillingLog.Webhook(logger, outcome, notification?.Type);
+            throw;
+        }
+    }
+
+    private async Task<bool> SynchronizeAsync(SubscriptionEvent notification, CancellationToken ct)
+    {
         var id = notification.SubscriptionId;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Serialize the lookup and write across API instances, including the first insert.
         await db.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({id}, 0))", ct);
-        if (await db.ProcessedStripeEvents.AnyAsync(e => e.EventId == notification.Id, ct)) return;
+        if (await db.ProcessedStripeEvents.AnyAsync(e => e.EventId == notification.Id, ct)) return false;
 
         var current = await subscriptions.GetAsync(id, ct);
         var existing = await db.BillingSubscriptions.SingleOrDefaultAsync(s => s.StripeSubscriptionId == id, ct);
@@ -132,9 +160,11 @@ public class BillingService(IStripeCheckoutClient stripe, StripePortalClient por
             (existing != null && (existing.UserId != current.UserId || existing.StripeCustomerId != current.CustomerId)) ||
             !await db.Users.AnyAsync(u => u.Id == current.UserId, ct))
         {
-            logger.LogWarning("Stripe subscription failed plan or account validation");
             throw new InvalidWebhookException();
         }
+
+        var previousStatus = existing?.Status;
+        var change = DescribeChange(existing, current);
 
         var now = clock.GetUtcNow();
         if (existing is null)
@@ -163,5 +193,18 @@ public class BillingService(IStripeCheckoutClient stripe, StripePortalClient por
         });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+
+        BillingLog.Sync(logger, previousStatus, current.Status, current.CancelAtPeriodEnd, change);
+        return true;
+    }
+
+    private static string DescribeChange(BillingSubscription? existing, SubscriptionState current)
+    {
+        if (existing is null) return "Created";
+
+        // A later event can refresh UpdatedAtUtc without changing billing state.
+        var unchanged = existing.Status == current.Status && existing.StripePriceId == current.PriceId &&
+            existing.CancelAtPeriodEnd == current.CancelAtPeriodEnd && existing.CurrentPeriodEndUtc == current.PeriodEnd;
+        return unchanged ? "Unchanged" : "Updated";
     }
 }

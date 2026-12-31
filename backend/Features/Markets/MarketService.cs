@@ -1,12 +1,13 @@
 using backend.Features.Markets.Contracts;
 using backend.Features.Markets.Exceptions;
 using backend.Features.Markets.Mapping;
+using backend.Infrastructure;
 using backend.Infrastructure.Caching;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
 
 namespace backend.Features.Markets;
 
-public class MarketService(CoinMarketCapClient client, ProviderCache cache)
+public class MarketService(CoinMarketCapClient client, ProviderCache cache, ILogger<MarketService> logger)
 {
     private static string CoinKey(int id) => $"coin:{id}";
 
@@ -47,8 +48,11 @@ public class MarketService(CoinMarketCapClient client, ProviderCache cache)
         var coin = await client.GetCoinByIdAsync(token, id);
         if (coin is null) return null;
 
-        return CoinMapper.ToDto(coin) ??
-            throw new MarketDataProviderException("Market data provider returned an incomplete coin.");
+        var mapped = CoinMapper.ToDto(coin);
+        if (mapped is not null) return mapped;
+
+        ProviderLog.Failure(logger, Provider.CoinMarketCap, "Quote", "IncompleteCoin");
+        throw new MarketDataProviderException("Market data provider returned an incomplete coin.");
     }
 
     private async Task<CacheResult<T>?> GetForDisplayAsync<T>(string key, bool allowStale,

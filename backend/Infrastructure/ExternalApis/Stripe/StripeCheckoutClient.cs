@@ -44,6 +44,7 @@ public class StripeCheckoutClient(SessionService sessions, IOptions<StripeOption
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(6));
+        using var operation = new StripeOperationLog(logger, expectedId is null ? "CheckoutCreate" : "CheckoutGet", ct);
         try
         {
             var session = await send(timeout.Token);
@@ -54,22 +55,23 @@ public class StripeCheckoutClient(SessionService sessions, IOptions<StripeOption
                 (expectedId == null && session.Status != "open") ||
                 (session.Status == "open" && !IsCheckoutUrl(session.Url)))
             {
-                logger.LogWarning("Invalid Stripe Checkout Session response");
+                operation.Response(session?.StripeResponse?.StatusCode, valid: false);
                 throw new CheckoutProviderException(false);
             }
+            operation.Response(session.StripeResponse?.StatusCode, valid: true);
             return new(session.Id, session.Status, session.Url, session.SubscriptionId);
         }
         catch (StripeException ex)
         {
+            operation.Failed(ex);
             ct.ThrowIfCancellationRequested();
             var status = (int)ex.HttpStatusCode;
-            logger.LogWarning("Stripe Checkout failed with HTTP status {Status}", status);
             throw new CheckoutProviderException(status is 0 or 408 or 429 or >= 500);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or TimeoutException)
         {
+            operation.Failed(ex);
             ct.ThrowIfCancellationRequested();
-            logger.LogWarning("Stripe Checkout connection failed or timed out");
             throw new CheckoutProviderException(true);
         }
     }

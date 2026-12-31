@@ -10,10 +10,20 @@ public enum CacheStatus { Miss, Hit, Stale }
 
 public record CacheResult<T>(T Value, DateTimeOffset? ExpiresAt = null, CacheStatus Status = CacheStatus.Miss);
 
-public sealed class ProviderCache(IMemoryCache memory, IConfiguration configuration, TimeProvider clock)
+public sealed class ProviderCache(IMemoryCache memory, IConfiguration configuration, TimeProvider clock,
+    ILogger<ProviderCache> logger)
 {
     private readonly Lock _gate = new();
     private readonly TimeSpan _staleWindow = configuration.GetValue<TimeSpan>("ProviderCache:CoinMarketCapStaleWindow");
+
+    private static string Operation(Provider provider, string key) =>
+        provider == Provider.AlternativeMe ? "Sentiment" :
+        key.StartsWith("coins:", StringComparison.Ordinal) ? "Listings" : "Quote";
+
+    private void LogLookup(Provider provider, string operation, string status) =>
+        logger.LogInformation(new EventId(4004, "ProviderCache"),
+            "ProviderCache Provider={Provider} Operation={Operation} CacheStatus={CacheStatus} TraceId={TraceId}",
+            provider, operation, status, System.Diagnostics.Activity.Current?.TraceId);
 
     public CacheResult<T>? GetRetainedMarketData<T>(string key) where T : class
     {
@@ -22,8 +32,10 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
             return null;
 
         var now = clock.GetUtcNow();
-        if (now < expiresAt) return cached with { Status = CacheStatus.Hit };
-        return now < expiresAt + _staleWindow ? cached with { Status = CacheStatus.Stale } : null;
+        var status = now < expiresAt ? CacheStatus.Hit : CacheStatus.Stale;
+        if (status == CacheStatus.Stale && now >= expiresAt + _staleWindow) return null;
+        LogLookup(Provider.CoinMarketCap, Operation(Provider.CoinMarketCap, key), status.ToString());
+        return cached with { Status = status };
     }
 
     public async Task<CacheResult<T>?> GetAsync<T>(Provider provider, string key, Func<Task<T?>> fetch,
@@ -31,21 +43,34 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
         where T : class
     {
         var cacheKey = (provider, key);
+        var operation = Operation(provider, key);
         var ownRequest = new Lazy<Task<CacheResult<T>?>>(() => FetchAsync(provider, key, fetch, updatedAt));
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            Lazy<Task<CacheResult<T>?>> request;
+            Lazy<Task<CacheResult<T>?>>? request = null;
+            CacheResult<T>? hit = null;
+            long cooldown = 0;
             lock (_gate)
             {
                 if (memory.TryGetValue(cacheKey, out CacheResult<T>? cached) && cached?.ExpiresAt > clock.GetUtcNow())
-                    return cached with { Status = CacheStatus.Hit };
-
-                CheckCooldown(provider);
-
-                // Share one fetch per key. The network call starts outside the lock.
-                request = memory.GetOrCreate((cacheKey, "pending"), _ => ownRequest)!;
+                    hit = cached;
+                else
+                {
+                    cooldown = CooldownSeconds(provider);
+                    if (cooldown <= 0)
+                        request = memory.GetOrCreate((cacheKey, "pending"), _ => ownRequest);
+                }
             }
+
+            // Logging and the shared fetch both run outside the lock.
+            if (hit is not null)
+            {
+                LogLookup(provider, operation, "Hit");
+                return hit with { Status = CacheStatus.Hit };
+            }
+            if (request is null) throw CooldownError(provider, operation, cooldown);
+            LogLookup(provider, operation, request == ownRequest ? "Miss" : "Shared");
 
             try
             {
@@ -115,11 +140,20 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
         }
     }
 
-    public void CheckCooldown(Provider provider)
+    private long CooldownSeconds(Provider provider) =>
+        memory.TryGetValue(provider, out DateTimeOffset retryAt)
+            ? (long)Math.Ceiling((retryAt - clock.GetUtcNow()).TotalSeconds) : 0;
+
+    private MarketDataProviderRateLimitException CooldownError(Provider provider, string operation, long seconds)
     {
-        if (!memory.TryGetValue(provider, out DateTimeOffset retryAt)) return;
-        var seconds = Math.Ceiling((retryAt - clock.GetUtcNow()).TotalSeconds);
-        if (seconds > 0) throw new MarketDataProviderRateLimitException(seconds.ToString());
+        ProviderLog.Blocked(logger, provider, operation, "Cooldown", seconds);
+        return new MarketDataProviderRateLimitException(seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    public void CheckCooldown(Provider provider, string operation)
+    {
+        var seconds = CooldownSeconds(provider);
+        if (seconds > 0) throw CooldownError(provider, operation, seconds);
     }
 
     public TimeSpan StartCooldown(Provider provider, string? retryAfter)

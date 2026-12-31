@@ -1,5 +1,6 @@
 using backend.Features.Watchlists.CreateWatchlist;
 using backend.Infrastructure.Caching;
+using backend.Infrastructure.Logging;
 using backend.Infrastructure.Configuration;
 using backend.Infrastructure.ExternalApis.Stripe;
 using backend.ExceptionHandling;
@@ -31,6 +32,8 @@ if (builder.Environment.IsDevelopment())
 {
     LocalEnvironmentConfiguration.LoadLocalEnv(builder.Configuration, builder.Environment.ContentRootPath);
 }
+
+builder.Logging.AddProviderFiles(builder.Configuration, builder.Environment.ContentRootPath);
 
 // Add services to the container.
 builder.Services.AddOpenApi();
@@ -99,7 +102,9 @@ builder.Services.AddHttpClient<AlternativeMeClient>(client =>
 {
     client.BaseAddress = new Uri("https://api.alternative.me/");
     client.Timeout = TimeSpan.FromSeconds(5);
-});
+})
+    .RemoveAllLoggers()
+    .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<LearningService>();
 builder.Services.AddScoped<ProgressService>();
 builder.Services.AddScoped<PortfolioService>();
@@ -125,6 +130,7 @@ builder.Services.AddHttpClient<CoinMarketCapClient>((services, client) =>
     client.DefaultRequestHeaders.Add("X-CMC_PRO_API_KEY", options.ApiKey);
     client.Timeout = options.AttemptTimeout;
 })
+    .RemoveAllLoggers()
     .RedactLoggedHeaders(_ => true)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();

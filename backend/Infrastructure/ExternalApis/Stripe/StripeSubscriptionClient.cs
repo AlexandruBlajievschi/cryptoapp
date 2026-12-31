@@ -14,6 +14,7 @@ public sealed class StripeSubscriptionClient(SubscriptionService subscriptions,
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(6));
+        using var operation = new StripeOperationLog(logger, "SubscriptionGet", ct);
         try
         {
             var subscription = await subscriptions.GetAsync(id, cancellationToken: timeout.Token);
@@ -23,10 +24,11 @@ public sealed class StripeSubscriptionClient(SubscriptionService subscriptions,
                 item?.Price is null || string.IsNullOrWhiteSpace(item.Price.Id) ||
                 string.IsNullOrWhiteSpace(item.Price.ProductId) || item.CurrentPeriodEnd == default)
             {
-                logger.LogWarning("Invalid Stripe subscription response");
+                operation.Response(subscription?.StripeResponse?.StatusCode, valid: false);
                 throw new SubscriptionUnavailableException();
             }
 
+            operation.Response(subscription.StripeResponse?.StatusCode, valid: true);
             return new(subscription.Metadata?.GetValueOrDefault("userId") ?? "", subscription.CustomerId,
                 item.Price.Id, item.Price.ProductId, subscription.Status, item.CurrentPeriodEnd.ToUniversalTime(),
                 subscription.CancelAtPeriodEnd || subscription.CancelAt == item.CurrentPeriodEnd);
@@ -34,8 +36,8 @@ public sealed class StripeSubscriptionClient(SubscriptionService subscriptions,
         catch (Exception ex) when (ex is StripeException or HttpRequestException or OperationCanceledException
             or TimeoutException or System.Text.Json.JsonException or Newtonsoft.Json.JsonException)
         {
+            operation.Failed(ex);
             ct.ThrowIfCancellationRequested();
-            logger.LogWarning("Stripe subscription lookup failed ({ErrorType})", ex.GetType().Name);
             throw new SubscriptionUnavailableException();
         }
     }

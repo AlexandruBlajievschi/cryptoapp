@@ -1,3 +1,4 @@
+using backend.Test.TestDoubles;
 using backend.Features.Markets.Exceptions;
 using backend.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Memory;
@@ -7,6 +8,7 @@ namespace backend.Test.Unit.Infrastructure.Caching;
 
 public class ProviderCacheTests : IDisposable
 {
+    private readonly RecordingLogger<ProviderCache> _log = new();
     private readonly MemoryCache _memory = new(new MemoryCacheOptions());
     private readonly ProviderCache _cache;
 
@@ -19,7 +21,7 @@ public class ProviderCacheTests : IDisposable
             ["ProviderCache:RateLimitCooldown"] = "00:01:00"
         }).Build();
 
-        _cache = new ProviderCache(_memory, settings, TimeProvider.System);
+        _cache = new ProviderCache(_memory, settings, TimeProvider.System, _log);
     }
 
     public void Dispose() => _memory.Dispose();
@@ -33,7 +35,7 @@ public class ProviderCacheTests : IDisposable
         {
             ["ProviderCache:CoinMarketCapStaleWindow"] = "00:00:20"
         }).Build();
-        var cache = new ProviderCache(memory, settings, clock);
+        var cache = new ProviderCache(memory, settings, clock, _log);
         var original = clock.UtcNow;
         cache.Set(Provider.CoinMarketCap, "coin:1", "newer", original.AddSeconds(5));
         clock.Advance(5);
@@ -86,6 +88,9 @@ public class ProviderCacheTests : IDisposable
         var first = _cache.GetAsync(Provider.CoinMarketCap, "coin:1", Fetch, CancellationToken.None);
         var second = _cache.GetAsync(Provider.CoinMarketCap, "coin:1", Fetch, CancellationToken.None);
         Assert.Equal(1, calls);
+        Assert.Collection(_log.Events,
+            entry => Assert.Equal("Miss", entry.Fields["CacheStatus"]),
+            entry => Assert.Equal("Shared", entry.Fields["CacheStatus"]));
         if (success)
         {
             pending.SetResult("quote");

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using backend.Infrastructure.ExternalApis.AlternativeMe;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
@@ -19,6 +20,7 @@ public class SentimentEndpointTests : IDisposable
 
     private readonly ApiWebApplicationFactory _factory;
     private readonly HttpClient _client;
+    private readonly RecordingLogger<AlternativeMeClient> _log = new();
     private readonly TestClock _clock = new();
     private readonly FakeCoinMarketCapHandler _coins = new();
     private readonly ProviderHandler _provider = new();
@@ -27,6 +29,7 @@ public class SentimentEndpointTests : IDisposable
     {
         _factory = new ApiWebApplicationFactory(configureServices: services =>
         {
+            services.AddSingleton<ILogger<AlternativeMeClient>>(_log);
             services.AddSingleton<TimeProvider>(_clock);
             services.Configure<MemoryCacheOptions>(options => options.Clock = _clock);
             services.AddHttpClient<CoinMarketCapClient>().ConfigurePrimaryHttpMessageHandler(() => _coins);
@@ -203,6 +206,9 @@ public class SentimentEndpointTests : IDisposable
         Assert.Equal(72, data.GetProperty("score").GetInt32());
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync("/api/market/coins/1")).StatusCode);
         Assert.Equal(1, _coins.Calls);
+        var attempt = Assert.Single(_log.Attempts);
+        Assert.Equal("Sentiment", attempt.Fields["Operation"]);
+        Assert.Equal("Success", attempt.Fields["Outcome"]);
     }
 
     private async Task<JsonElement> GetDataAsync()

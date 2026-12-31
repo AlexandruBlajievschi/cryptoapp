@@ -29,6 +29,7 @@ public class ApiWebApplicationFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
+                ["FileLogging:Enabled"] = "false",
                 ["Database:ApplyMigrationsOnStartup"] = "false",
                 // Development hosts must never use a developer's local provider credentials.
                 ["CoinMarketCap:ApiKey"] = "fake-cmc-key",

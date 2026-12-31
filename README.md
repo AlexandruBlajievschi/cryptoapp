@@ -49,6 +49,13 @@ containers; the development database and API do not need to be running.
 
 ## Local verification
 
+In Development, the API keeps selected provider and billing events in
+`backend/logs/cryptoguide-YYYYMMDD.jsonl`. See [local log files](backend/README.md#local-provider-log-files-cg-040)
+for filtering, retention and how to disable file logging.
+
+For fixture-only checks, see [market request counts and quota recovery](backend/README.md#provider-observability-cg-040)
+and [Stripe operations and webhook outcomes](backend/README.md#stripe-observability-cg-040).
+
 Run these commands from the repository root. Make stops at the first failure
 by default. Each tool prints its own results.
 

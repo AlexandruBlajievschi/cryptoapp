@@ -5,13 +5,6 @@ namespace backend.ExceptionHandling;
 
 public class GlobalExceptionHandler : IExceptionHandler
 {
-    private readonly ILogger<GlobalExceptionHandler> _logger;
-
-    public GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger)
-    {
-        _logger = logger;
-    }
-
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         if (exception is MarketCircuitOpenException circuit)
@@ -24,9 +17,6 @@ public class GlobalExceptionHandler : IExceptionHandler
 
         if (exception is MarketDataProviderRateLimitException rateLimitException)
         {
-            _logger.LogWarning("Market data provider returned HTTP {ProviderStatusCode}; responding with HTTP {StatusCode}.",
-                StatusCodes.Status429TooManyRequests, StatusCodes.Status503ServiceUnavailable);
-
             if (rateLimitException.RetryAfter is not null)
             {
                 httpContext.Response.Headers.RetryAfter = rateLimitException.RetryAfter;

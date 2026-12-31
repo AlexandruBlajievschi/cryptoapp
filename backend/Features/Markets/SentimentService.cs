@@ -1,6 +1,7 @@
 using backend.Features.Markets.Contracts;
 using backend.Features.Markets.Exceptions;
 using backend.Features.Markets.Mapping;
+using backend.Infrastructure;
 using backend.Infrastructure.Caching;
 using backend.Infrastructure.ExternalApis.AlternativeMe;
 
@@ -19,13 +20,13 @@ public class SentimentService(AlternativeMeClient client, ProviderCache cache, I
             }, cancellationToken);
 
             if (sentiment is null)
-                logger.LogWarning("Alternative.me returned missing or invalid sentiment fields.");
+                ProviderLog.Failure(logger, Provider.AlternativeMe, "Sentiment", "InvalidFields");
 
             return sentiment ?? new CacheResult<SentimentDto>(SentimentDto.Unavailable);
         }
-        catch (MarketDataProviderException exception)
+        catch (MarketDataProviderException)
         {
-            logger.LogWarning(exception, "Market sentiment is unavailable.");
+            logger.LogWarning("Market sentiment is unavailable.");
             return new CacheResult<SentimentDto>(SentimentDto.Unavailable);
         }
     }

@@ -1,4 +1,6 @@
 using System.Net;
+using backend.Infrastructure.Caching;
+using Microsoft.Extensions.Logging;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Caching.Memory;
 using System.Text.Json;
@@ -15,6 +17,8 @@ public class MarketEndpointTests : IDisposable
 {
     private const string ListUrl = "/api/market/coins";
     private const string DetailUrl = "/api/market/coins/1";
+    private readonly RecordingLogger<CoinMarketCapClient> _marketLog = new();
+    private readonly RecordingLogger<ProviderCache> _cacheLog = new();
     private readonly TestClock _clock = new();
     private readonly FakeCoinMarketCapHandler _provider = new();
     private readonly ApiWebApplicationFactory _factory;
@@ -42,6 +46,8 @@ public class MarketEndpointTests : IDisposable
     {
         _factory = new ApiWebApplicationFactory(configureServices: services =>
         {
+            services.AddSingleton<ILogger<CoinMarketCapClient>>(_marketLog);
+            services.AddSingleton<ILogger<ProviderCache>>(_cacheLog);
             services.AddSingleton<TimeProvider>(_clock);
             services.Configure<MemoryCacheOptions>(options => options.Clock = _clock);
             services.Configure<CoinMarketCapOptions>(options =>
@@ -56,6 +62,46 @@ public class MarketEndpointTests : IDisposable
                     """{"data":[{"value":"72","value_classification":"Greed","timestamp":"1704067200"}]}"""));
         });
         _client = ApiWebApplicationFactory.CreateApiClient(_factory);
+    }
+
+    [Fact]
+    public async Task MonthlyQuotaBlocksFiveMissesWithoutAdditionalProviderAttempts()
+    {
+        _providerHandler = new ScriptedMarketHandler(call => call == 1
+            ? new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("""{"status":{"error_code":1010,"error_message":"private-body"}}""")
+            }
+            : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":[""" + CompleteCoin + "]}")
+            });
+
+        for (var i = 0; i < 6; i++)
+        {
+            using var response = await _client.GetAsync(ListUrl);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        }
+        var handler = Assert.IsType<ScriptedMarketHandler>(_providerHandler);
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(429, Assert.Single(_marketLog.Attempts).Fields["StatusCode"]);
+        Assert.Contains(_marketLog.Events, e => e.Fields.GetValueOrDefault("Reason") is "MonthlyQuotaExceeded");
+        Assert.Equal(5, _cacheLog.Events.Count(e => e.Fields.GetValueOrDefault("Reason") is "Cooldown"));
+        Assert.All(_marketLog.Events, e =>
+        {
+            Assert.DoesNotContain("private-body", e.Message);
+            Assert.DoesNotContain("fake-cmc-key", e.Message);
+            Assert.Null(e.Exception);
+        });
+
+        _clock.Advance(60);
+        await _client.GetStringAsync(ListUrl);
+        await _client.GetStringAsync(DetailUrl);
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(handler.Calls, _marketLog.Attempts.Count());
+        Assert.Equal("Success", _marketLog.Attempts.Last().Fields["Outcome"]);
+        Assert.Equal("Hit", _cacheLog.Events.Last().Fields["CacheStatus"]);
+        Assert.Equal("Quote", _cacheLog.Events.Last().Fields["Operation"]);
     }
 
     [Fact]
@@ -82,6 +128,7 @@ public class MarketEndpointTests : IDisposable
 
         await CheckStale(ListUrl, listing);
         await CheckStale(DetailUrl, detail);
+        Assert.Equal(2, _cacheLog.Events.Count(e => e.Fields.GetValueOrDefault("CacheStatus") is "Stale"));
         foreach (var url in new[] { DetailUrl, ListUrl, ListUrl + display + "&page=2",
             ListUrl + display + "&limit=1", ListUrl + "/2" + display })
         {

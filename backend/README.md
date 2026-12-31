@@ -862,6 +862,148 @@ Restore the provider and reset `expectStale=false` after the break or
 cooldown. A normal configured API can consume real quota. The debugger
 steps above run entirely on fixtures.
 
+### Local provider log files (CG-040)
+
+Development keeps console logging and adds Serilog files under `logs/`
+relative to the API content root. The first approved event opens
+`backend/logs/cryptoguide-YYYYMMDD.jsonl` in the local project. Each line is
+one JSON object with a UTC timestamp, level, event ID, event name, trace ID
+when available and selected event fields. Restarting on the same local day
+appends to the current file unless it has reached its size limit.
+
+Only the [market events](#provider-observability-cg-040) (4001?4004) and
+[Stripe events](#stripe-observability-cg-040) (4005?4007) are eligible.
+`ProviderEventFormatter` checks the category, event ID, name and approved
+field values. Update its allowlist and tests when adding new event vocabulary.
+The files exclude message text, exceptions, request scopes, credentials,
+account identifiers, URLs and SQL. Console providers keep their existing
+filters. Git and the API publish output exclude the log directory. Treat
+local files as private and review any excerpts before sharing them.
+
+#### Read recent events
+
+Run in PowerShell from the repository root after a provider event. This
+example finds actual market HTTP 429 responses in the last 100 records.
+
+```powershell
+$latest = Get-ChildItem backend/logs -Filter 'cryptoguide-*.jsonl' |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$events = Get-Content -LiteralPath $latest.FullName -Encoding UTF8 -Tail 100 | ConvertFrom-Json
+$events | Where-Object { $_.EventId -eq 4001 -and $_.StatusCode -eq 429 }
+$events | Where-Object { $_.EventId -eq 4006 } | Select-Object Timestamp, EventType, Outcome, TraceId
+```
+
+Filter by `TraceId` to follow one request. A second delivery of the same
+webhook has a different trace. Reselect the latest file after a roll.
+
+#### Configuration and cleanup
+
+| FileLogging setting | Default | Behavior |
+| --- | --- | --- |
+| Enabled | true in Development, false otherwise | Set the process environment variable `FileLogging__Enabled=false` to opt out or `true` to opt in. Restart the API after changing settings. |
+| FileSizeLimitBytes | 10485760 | Roll at 10 MiB. The last event can take a file slightly over the threshold. Additional same-day files use `_001`, `_002` and so on. |
+| RetentionDays | 14 | Apply age-based cleanup to matching rolled files when opening a file. No cleanup runs while the API is offline. |
+| RetainedFileCountLimit | 50 | High volume can remove files sooner than 14 days. The combined limits target roughly 500 MiB per API directory. |
+
+Use positive size and count limits and 1?3650 retention days in
+`appsettings.json`. Invalid limits disable file logging with a console
+diagnostic. If files are missing, check the environment, logging levels
+(Information for successful operations), folder permissions and free space.
+A file failure produces a generic diagnostic on standard error once per
+logger lifetime. The API continues running and lost records are not replayed.
+
+#### Verify without provider credentials
+
+Normal test hosts disable file logging. With Docker running, run the focused
+tests from the repository root. They use temporary folders, fake provider
+responses and an isolated PostgreSQL database.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~FileLoggingTests|FullyQualifiedName~ProviderFilesRecordQuota"
+```
+
+1. Break in `WebhookEndpointTests.CheckProviderFile` after reading the file.
+   Inspect `path` and `content` before the temporary directory is removed.
+   Expect one market miss, one 429, one monthly quota diagnosis and one
+   cooldown rejection. The signed webhook and its replay produce one
+   subscription lookup, one committed creation, one processed delivery
+   and one duplicate. Check that the first delivery shares its trace with
+   the lookup and sync.
+2. In `RestartAppendsStructuredEventsAndReleasesFile`, inspect the three
+   lines after both logger factories close. The file should open exclusively.
+3. In `SizeRolloverRemovesOldestFilesAtCountLimit`, three writes with a
+   one-byte threshold leave two files. The age test removes only an expired
+   matching file. The blocked-directory test keeps the other logger working.
+
+### Provider observability (CG-040)
+
+The API emits structured events for CoinMarketCap and Alternative.me. Filter
+the backend console by event name or ID. Keep Information enabled for
+`backend.Infrastructure` to see successful requests and cache activity.
+Use `TraceId` when present to follow a request across events. Each event
+includes the provider and operation (`Listings`, `Quote` or `Sentiment`).
+
+| Event | How to interpret it |
+| --- | --- |
+| 4001 `ProviderAttempt` | Count these to measure HTTP attempts. Each attempt includes a one-based attempt number, elapsed `DurationMs` through response buffering, `StatusCode` when available and `Outcome`. Time excludes retry delays and JSON parsing. |
+| 4002 `ProviderFailure` | Inspect `Reason` for problems such as invalid data after HTTP 200, a final CoinMarketCap request failure or exhausted credits. This event adds no HTTP attempt. |
+| 4003 `ProviderBlocked` | A cooldown or open circuit prevented a send. Inspect `Reason` and `RemainingSeconds`. |
+| 4004 `ProviderCache` | `Miss` selects a new fetch, `Shared` joins one in progress, `Hit` returns fresh data and `Stale` records fallback after a failed or blocked refresh. One read can produce both a miss and a stale result. |
+
+Count only **4001 with StatusCode=429** for provider throttling. Several API
+503s can follow a single 429. A retry increments the attempt number. A timeout
+during backoff can end the operation without another attempt. Caller cancellation
+is recorded separately from timeouts. A send can fail before reaching the
+provider, and credit costs vary. Check the provider account for actual credit use.
+
+Both typed clients disable default HTTP request logging. These events omit
+URLs, cache keys, credentials, cookies, user IDs, bodies and exception details.
+Keep those fields out of diagnostic captures.
+
+#### Refresh and usage guardrails
+
+Defaults come from `appsettings.json` and the typed clients in `Program.cs`.
+
+- Dashboard, detail and watchlist reads run on entry without periodic price
+  polling. Each API process shares concurrent fetches by cache key. Listings
+  seed individual quotes with the same expiry.
+- `ProviderCache` keeps CoinMarketCap prices fresh for 5 minutes, permits
+  another 10 minutes for eligible stale display reads and caches sentiment
+  for 1 hour. Stale prices cannot authorize simulated trades.
+- Each provider has an independent cooldown. A valid Retry-After controls
+  the wait, with a 60-second default. Fresh hits remain available.
+- CoinMarketCap uses a 10-second total budget, 3 seconds per attempt and
+  up to two retries with jittered exponential backoff starting at 250 ms.
+  Three eligible failed operations open its circuit for 30 seconds.
+  Alternative.me has a 5-second timeout and no retry loop.
+- CoinMarketCap 429 codes 1009 and 1010 produce `DailyQuotaExceeded` and
+  `MonthlyQuotaExceeded`. They stop immediate retries even with a short
+  Retry-After. A later miss can try again after cooldown. The API does
+  not track account balances or predict the next quota reset.
+
+#### Verify without provider credentials
+
+Run from the repository root with the fake handlers. No running API is needed.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~MonthlyQuotaBlocks|FullyQualifiedName~LogsOneTimed|FullyQualifiedName~ExhaustedQuota|FullyQualifiedName~SentimentStillLoads|FullyQualifiedName~RetainedListingAndDetails"
+```
+
+These tests capture structured fields in memory. In the debugger, inspect
+`_marketLog.Events` and `_cacheLog.Events` in
+`MonthlyQuotaBlocksFiveMissesWithoutAdditionalProviderAttempts`.
+
+1. After six requests, expect six 503s, one handler call, one 429 attempt,
+   one monthly quota diagnosis and five cooldown blocks.
+2. Step over the 60-second fake clock advance. The listing succeeds on the
+   second handler call. The detail read logs a quote hit with no third call.
+3. In `LogsOneTimedAttemptPerSendWithoutHeadersOrProviderDetails`, inspect
+   `_log.Events` for 500, 500 and 200 with attempt numbers 1 through 3.
+   Check the structured fields and rendered messages for the dummy secret
+   markers. Neither marker should appear.
+4. In `SentimentStillLoadsDuringCoinMarketCapCooldown`, confirm the sentiment
+   request succeeds while the second market miss remains blocked.
+
 ### Market DTO mapping (CG-006)
 
 `CoinDto` lives in `Features/Markets/Contracts` and `CoinMapper` in
@@ -947,6 +1089,64 @@ Guests receive 401. Missing antiforgery headers or submitted input return
 has a six-second cancellation budget. Tests replace the SDK transport and use
 a disposable PostgreSQL database. See [API examples](../docs/api/Billing.http)
 and [manual sandbox checks](../README.md#hosted-premium-checkout-cg-030).
+
+## Stripe observability (CG-040)
+
+Filter the API logs by event name or ID. Keep Information enabled for
+`backend.Infrastructure.ExternalApis.Stripe` and `backend.Features.Billing`.
+Use the same `TraceId` to follow one webhook request through subscription
+retrieval and persistence. Separate deliveries and Checkout requests have
+their own traces. The logs intentionally omit account and payment identifiers.
+
+| Event | Meaning |
+| --- | --- |
+| 4005 `ProviderOperation` | One Stripe.net operation, including SDK retries and response validation. Look for `CheckoutCreate`, `CheckoutGet`, `PortalCreate` or `SubscriptionGet`, elapsed `DurationMs`, final `Outcome` and `StatusCode` when available. |
+| 4006 `BillingWebhook` | One webhook processing outcome. Only verified, supported events include an event type. |
+| 4007 `SubscriptionSync` | A committed subscription write. Compare previous and current statuses, the current scheduled cancellation flag and `Created`, `Updated` or `Unchanged`. Unrecognized statuses appear as `Unknown`. |
+
+A final 429 appears as `RateLimited`. A recovered intermediate 429 can be
+invisible because [Stripe.net retries internally](https://github.com/stripe/stripe-dotnet#automatic-retries).
+Portal creation still uses zero SDK retries. All four operations keep their
+six-second cancellation budget. Caller cancellation is separate from timeout.
+Do not add operation counts to the market HTTP attempt count.
+
+### Investigate a delayed Premium update
+
+1. Check for a webhook delivery. `Rejected` includes invalid signatures,
+   malformed input and live-mode events. `Ignored` means a verified event
+   was unrelated to subscription processing. `Duplicate` skips the lookup
+   because that event was already recorded.
+2. For `ProviderFailed`, inspect the matching `SubscriptionGet` outcome.
+   `ValidationFailed` means the subscription failed plan or account checks.
+   `PersistenceFailed` indicates a database error. Failed attempts can be
+   retried without a committed success event.
+3. For `Processed`, inspect `SubscriptionSync` on the same trace.
+   A late invoice can produce `Unchanged` because the API fetches current
+   Stripe state. A single subscription's status cannot establish account-wide
+   Premium access. Check the authenticated entitlements response separately.
+   A successful Checkout operation alone never grants access.
+
+### Verify with local fixtures
+
+Start Docker and run this from the repository root. Tests use fake Stripe
+responses, signed fixtures and isolated PostgreSQL. No Stripe CLI listener
+or provider credentials are needed.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~StripeCheckoutClientTests|FullyQualifiedName~StripePortalClientTests|FullyQualifiedName~StripeSubscriptionClientTests|FullyQualifiedName~WebhookEndpointTests"
+```
+
+In the debugger, inspect the recording loggers' `Events` collections.
+
+- In `CreateAndRetrieveLogTimedOperationsWithoutSessionDetails`, expect
+  two successful SDK operations. Check `_log` for timing and the absence
+  of session URLs, keys and user identifiers.
+- In `ConcurrentAndRepeatedDelivery_ProcessesOnce`, stop before the next
+  payment event. Four deliveries yield one lookup in `_operations`, one
+  sync, one processed delivery and three duplicates in `_log`.
+- In `FailedLookupAndFailedSave_LeaveEventRetryable`, expect provider and
+  persistence failures with no sync. After recovery the same event produces
+  one committed creation and one processed delivery.
 
 ## Subscription webhooks (CG-031)
 

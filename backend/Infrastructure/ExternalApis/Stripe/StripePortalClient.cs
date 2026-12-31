@@ -21,6 +21,7 @@ public sealed class StripePortalClient(SessionService sessions, IOptions<StripeO
         };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(6));
+        using var operation = new StripeOperationLog(logger, "PortalCreate", ct);
         try
         {
             var session = await sessions.CreateAsync(request, cancellationToken: timeout.Token);
@@ -31,23 +32,24 @@ public sealed class StripePortalClient(SessionService sessions, IOptions<StripeO
                 !url.IsDefaultPort || url.UserInfo.Length != 0 ||
                 !url.AbsolutePath.StartsWith("/p/session", StringComparison.Ordinal))
             {
-                logger.LogWarning("Invalid Stripe portal session response");
+                operation.Response(session?.StripeResponse?.StatusCode, valid: false);
                 throw new PortalProviderException(false);
             }
+            operation.Response(session.StripeResponse?.StatusCode, valid: true);
             return session.Url;
         }
         catch (StripeException ex)
         {
+            operation.Failed(ex);
             ct.ThrowIfCancellationRequested();
             var status = (int)ex.HttpStatusCode;
-            logger.LogWarning("Stripe portal failed with HTTP status {Status}", status);
             throw new PortalProviderException(status is 0 or 408 or 429 or >= 500);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or TimeoutException
             or System.Text.Json.JsonException or Newtonsoft.Json.JsonException)
         {
+            operation.Failed(ex);
             ct.ThrowIfCancellationRequested();
-            logger.LogWarning("Stripe portal request failed ({ErrorType})", ex.GetType().Name);
             throw new PortalProviderException(ex is HttpRequestException or OperationCanceledException or TimeoutException);
         }
     }

@@ -12,7 +12,7 @@ namespace backend.Features.Billing;
 [Authorize]
 [AutoValidateAntiforgeryToken]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class BillingController(BillingService billing) : BaseApiController
+public class BillingController(BillingService billing, ILogger<BillingController> logger) : BaseApiController
 {
     [HttpGet("entitlements")]
     public async Task<IActionResult> Entitlements(CancellationToken ct)
@@ -38,6 +38,7 @@ public class BillingController(BillingService billing) : BaseApiController
         }
         catch (Exception ex) when (ex is InvalidWebhookException or DecoderFallbackException)
         {
+            if (ex is DecoderFallbackException) BillingLog.Webhook(logger, "Rejected");
             return Problem(statusCode: 400, title: "Invalid Stripe webhook.");
         }
         catch (SubscriptionUnavailableException)
