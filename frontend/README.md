@@ -72,12 +72,35 @@ Use the URL printed by the preview server. Preview is for local verification, no
 
 Start PostgreSQL, the backend and frontend with `make up` from the repository root, then open `/dashboard` using the frontend URL printed by Vite. Restart an already-running Vite server after pulling proxy configuration changes.
 
-- Vite forwards `/api` requests to `http://localhost:5123`. The browser requests `/api/market/coins?limit=50`; provider requests remain in the backend.
+- Vite forwards `/api` requests to `http://localhost:5123`. The browser requests `/api/market/coins?limit=50&allowStale=true`; provider requests remain in the backend.
 - `src/api/getMarketCoins.ts` requests the first 50 coins and unwraps the backend's `{ data: [...] }` response. Shared coin and list response types live in `src/types/market.ts`. Shared JSON HTTP helpers (`getJson`, `postJson`, `putJson`, `patchJson`, `deleteJson`), status checks, timeout and cancellation live in `src/lib/http.ts`. POST/PUT/PATCH serialize an optional JSON body and set Content-Type only when a body is provided. Successful empty responses (including HTTP 204) return `undefined`; mutation helpers default to a `void` response type. Specify the response type when an endpoint returns JSON. Keep each future API call in its own file in `src/api/` for now.
-- Market queries check the API on page entry and release inactive data. The backend shares quotes for five minutes from the first successful fetch. There is no polling, automatic retry, focus or reconnect refresh. An open page keeps its snapshot until navigation or reload.
+- Market queries check the API on page entry and release inactive data. The backend shares quotes for five minutes from the first successful fetch. There is no polling, automatic retry, focus or reconnect refresh. An open page keeps its snapshot until navigation, reload or manual retry.
 - Dashboard URL search parameters do not control this request. Infinite scrolling is deferred; the current request always loads the first 50 coins.
 - Navigating back sends a new API request. Reloading the browser leaves the shared backend cache intact.
 - Dashboard uses the CG-008 market table described below, with loading, empty and error states.
+
+### Stale market prices (CG-039.3)
+
+Dashboard, coin details and watchlists request display fallback. Each market
+helper returns `{ data, isStale }`. Only `X-Cache: STALE` marks a successful
+response as outdated. Quote time comes from `lastUpdatedUtc`. Retrieval time
+records when the browser received the result. A page left open does not poll
+or change freshness on a timer.
+
+To check recovery with local fixtures, use the [browser test guide](tests/README.md#stale-price-checks).
+For manual checks with a local API stub, serve valid listing and detail JSON
+and change only the response headers or status as follows.
+
+1. Return `X-Cache: HIT`. Check the normal Dashboard and signed-in coin page.
+2. Return `X-Cache: STALE` and reload. Check the yellow warnings and original
+   UTC quote times. Search the table and verify Buy and Sell are disabled.
+   Select **Try again** while still stale. Trading should remain disabled.
+3. Save two fixture IDs in the stub watchlist. Include one in the stale listing
+   and serve the other through a fresh detail response. Only the listed coin
+   should show **Stale price**. Reverse the headers and check the other row.
+4. Return 503 on retry. Check the affected price becomes unavailable and
+   watchlist removal still works. Return a new quote with `X-Cache: MISS`
+   and retry. Check updated prices, cleared warnings and eligible trade controls.
 
 To inspect the connection, open browser DevTools, select Network, reload Dashboard and inspect the market-coins request: HTTP 200 with a `data` array. The existing `docs/api/CryptoGuide.postman_collection.json` and `docs/api/Market.http` can inspect the same backend endpoint directly at `http://localhost:5123`.
 
@@ -103,7 +126,7 @@ The current Mantine preview was checked with 50 contract-shaped fixture coins at
 
 Click a dashboard row or follow its coin-name link to `/coins/:id` (for example `/coins/1`). The name is a real link supporting keyboard navigation and opening in another tab. Row clicks leave percentage badge interactions and table scrolling available.
 
-- `src/routes/coins/$id/route.lazy.tsx` loads the coin from `GET /api/market/coins/{id}` using `src/api/getMarketCoin.ts`. Both this GET and the list GET have no request body and require no login. Provider calls remain in the backend.
+- `src/routes/coins/$id/route.lazy.tsx` loads the coin from `GET /api/market/coins/{id}?allowStale=true` using `src/api/getMarketCoin.ts`. Both this GET and the list GET have no request body and require no login. Provider calls remain in the backend.
 - Shared coin types and formatters live in `src/types/market.ts` and `src/lib/marketFormat.ts`; dashboard-specific components remain colocated. Both market screens use `src/components/MarketFooter.tsx` for the same centered gray definitions, source link and learning note; coin details add centered quote/retrieval timestamps within that footer. `HttpError` in `src/lib/http.ts` exposes the numeric HTTP status for reliable error classification.
 - The screen shows name, symbol, price, signed 24-hour change, market cap, 24-hour volume and rank. Each metric has a visible beginner definition. Source, provider quote time and client retrieval time are shown in UTC.
 - Each coin has its own query key. Opening a coin checks the backend cache. Previous prices are hidden on error and Try again requests the coin again.
@@ -112,8 +135,8 @@ Click a dashboard row or follow its coin-name link to `/coins/:id` (for example 
 Manual acceptance:
 
 1. Start the frontend and backend as above. Open `/dashboard`, click a row, and check that `/coins/{id}` and the Network request use the coin ID rather than rank. Tab to a coin-name link and press Enter; also check opening it in a new tab.
-2. Directly open and reload `/coins/1`. Compare the displayed fields with `GET http://localhost:5123/api/market/coins/1` in Postman (no body). Check the definitions and timestamps at desktop and 320px width.
-3. For an absent ID, obtain a confirmed 404 from `GET /api/market/coins/{id}` or use a controlled fixture, then open the corresponding frontend URL. Expect Coin not found and a working Back to market link. `/coins/0`, `/coins/abc` and `/coins/2147483648` should show Invalid coin ID without a detail request.
+2. Directly open and reload `/coins/1`. Compare the displayed fields with `GET http://localhost:5123/api/market/coins/1?allowStale=true` in Postman (no body). Check the definitions and timestamps at desktop and 320px width.
+3. For an absent ID, obtain a confirmed 404 from `GET /api/market/coins/{id}?allowStale=true` or use a controlled fixture, then open the corresponding frontend URL. Expect Coin not found and a working Back to market link. `/coins/0`, `/coins/abc` and `/coins/2147483648` should show Invalid coin ID without a detail request.
 4. Block the coin request and reload. Unblock it and select Try again to recover.
 5. Navigate between two coins and back. Each page requests its own ID again. Verify live cache hits in the backend logs.
 
@@ -123,7 +146,7 @@ Agent verification on 12 December 2026: 83 headless Edge assertions passed acros
 
 The dashboard fetches up to 50 quotes per snapshot and renders the first ten rows. Approaching the bottom adds ten more from the same snapshot. Tall screens can show additional batches immediately. The Show more coins button also works without automatic scrolling. Search and sorting run across the entire snapshot before rendering and reset the visible batch.
 
-Dashboard searches and sorts the coins already returned by `GET /api/market/coins?limit=50` (no body or login). The page introduction identifies the top 50 market dataset; local controls do not make extra API calls.
+Dashboard searches and sorts the coins already returned by `GET /api/market/coins?limit=50&allowStale=true` (no body or login). The page introduction identifies the top 50 market dataset; local controls do not make extra API calls.
 
 - Search coins matches any part of a name or symbol, ignoring case and surrounding whitespace. Clearing the input restores the first batch in the selected order.
 - Click any column heading to cycle through ascending, descending, then default rank order (smallest rank first). This works for rank, name, symbol, USD price, signed 24-hour change and USD market cap. Name/symbol use case-insensitive alphabetical ordering; the other columns sort numerically.

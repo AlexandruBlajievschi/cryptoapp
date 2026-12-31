@@ -1,3 +1,8 @@
+export interface MarketResult<T> {
+  data: T
+  isStale: boolean
+}
+
 export interface MarketCoin {
   id: number
   name: string

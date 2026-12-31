@@ -1,10 +1,27 @@
 import { act, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { mockFetch, jsonResponse, pendingResponse } from '../support/api'
+import {
+  mockFetch,
+  jsonResponse,
+  marketResponse,
+  pendingResponse,
+} from '../support/api'
 import { bitcoin, litecoin } from '../support/coins'
 import { renderPage } from '../support/renderPage'
 
 describe('Coin details', () => {
+  it('hides the retained price when retry finds no usable quote', async () => {
+    mockFetch()
+      .mockResolvedValueOnce(marketResponse(bitcoin, 'STALE'))
+      .mockResolvedValueOnce(jsonResponse({}, 503))
+    const { user } = await renderPage('/coins/1')
+    expect(await screen.findByText('This price is outdated')).toBeVisible()
+    expect(screen.getByText('$60,000.50')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Coin data is unavailable')).toBeVisible()
+    expect(screen.queryByText('$60,000.50')).toBeNull()
+  })
+
   it('shows loading before the requested coin arrives', async () => {
     // Arrange
     const api = mockFetch()
@@ -33,7 +50,10 @@ describe('Coin details', () => {
     expect(
       await screen.findByRole('heading', { name: 'Litecoin' }),
     ).toBeVisible()
-    expect(api).toHaveBeenCalledWith('/api/market/coins/2', expect.anything())
+    expect(api).toHaveBeenCalledWith(
+      '/api/market/coins/2?allowStale=true',
+      expect.anything(),
+    )
     expect(
       screen.getByText(/The latest reported price of one coin/),
     ).toBeVisible()
@@ -173,7 +193,7 @@ describe('Coin details', () => {
       await screen.findByRole('heading', { name: 'Litecoin' }),
     ).toBeVisible()
     expect(api).toHaveBeenLastCalledWith(
-      '/api/market/coins/2',
+      '/api/market/coins/2?allowStale=true',
       expect.anything(),
     )
   })

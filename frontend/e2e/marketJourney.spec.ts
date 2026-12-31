@@ -10,10 +10,76 @@ it.beforeEach(async ({ page }) => {
   await arrangeMarketApi(page)
 })
 
+it('shows retained prices and restores trading after recovery', async ({
+  page,
+}) => {
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ json: { data: { id: 'A' } } }),
+  )
+  await page.route('**/api/watchlists', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: 7,
+            name: 'My Watchlist',
+            isDefault: true,
+            coinIds: [1, 2],
+            coinLimit: 10,
+          },
+        ],
+      },
+    }),
+  )
+  const stale = { headers: { 'X-Cache': 'STALE', 'X-Cache-Expires-In': '0' } }
+  await page.route('**/api/market/coins?limit=50&allowStale=true', (route) =>
+    route.fulfill({ ...stale, json: { data: [bitcoin] } }),
+  )
+  let recovered = false
+  await page.route('**/api/market/coins/1?allowStale=true', (route) =>
+    recovered
+      ? route.fulfill({
+          headers: { 'X-Cache': 'MISS' },
+          json: {
+            data: {
+              ...bitcoin,
+              priceUsd: 61000,
+              lastUpdatedUtc: '2026-12-12T10:15:00Z',
+            },
+          },
+        })
+      : route.fulfill({ ...stale, json: { data: bitcoin } }),
+  )
+
+  await page.goto('/dashboard')
+  await expect(page.getByText('Prices may be outdated')).toBeVisible()
+  await expect(page.getByText('12 Dec 2026, 10:00 UTC')).toBeVisible()
+  await page.goto('/watchlist')
+  const rows = page.getByRole('listitem')
+  await expect(rows.filter({ hasText: 'Bitcoin' })).toContainText('Stale price')
+  await expect(rows.filter({ hasText: 'Litecoin' })).toBeVisible()
+  await expect(page.getByText('Stale price')).toHaveCount(1)
+  await page.getByRole('link', { name: 'Bitcoin' }).click()
+  const buy = page.getByRole('button', { name: 'Buy Bitcoin' })
+  const sell = page.getByRole('button', { name: 'Sell Bitcoin' })
+  const warning = page.getByText('This price is outdated')
+  await expect(warning).toBeVisible()
+  await expect(buy).toBeDisabled()
+  await expect(sell).toBeDisabled()
+  await expect(page.getByText('12 Dec 2026, 10:00 UTC')).toBeVisible()
+  recovered = true
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(warning).toHaveCount(0)
+  await expect(page.getByText('$61,000.00')).toBeVisible()
+  await expect(page.getByText('12 Dec 2026, 10:15 UTC')).toBeVisible()
+  await expect(buy).toBeEnabled()
+  await expect(sell).toBeEnabled()
+})
+
 it('shows sentiment, attribution and a readable scale when prices fail', async ({
   page,
 }) => {
-  await page.route('**/api/market/coins?limit=50', (route) =>
+  await page.route('**/api/market/coins?limit=50&allowStale=true', (route) =>
     route.fulfill({ status: 503 }),
   )
   await page.goto('/dashboard')
@@ -74,7 +140,9 @@ it('a dashboard row opens the correct coin and returns to the market', async ({
   await expect(
     page.getByRole('heading', { name: 'Litecoin', exact: true }),
   ).toBeVisible()
-  const listing = page.waitForRequest('**/api/market/coins?limit=50')
+  const listing = page.waitForRequest(
+    '**/api/market/coins?limit=50&allowStale=true',
+  )
   await page.getByRole('link', { name: 'Back to market' }).click()
   await listing
   await expect(
@@ -221,7 +289,7 @@ it('appends ten rows on scroll and searches and sorts all 50 coins locally', asy
     priceUsd: 50 - index,
   }))
   let requests = 0
-  await page.route('**/api/market/coins?limit=50', (route) => {
+  await page.route('**/api/market/coins?limit=50&allowStale=true', (route) => {
     requests++
     return route.fulfill({ json: { data: coins } })
   })

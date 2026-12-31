@@ -1,6 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { mockFetch, jsonResponse, pendingResponse } from '../support/api'
+import {
+  mockFetch,
+  jsonResponse,
+  marketResponse,
+  pendingResponse,
+} from '../support/api'
 import { bitcoin, ethereum, litecoin, marketCoins } from '../support/coins'
 import { renderPage } from '../support/renderPage'
 
@@ -11,6 +16,24 @@ function displayedCoinNames() {
 }
 
 describe('Dashboard: loading and failures', () => {
+  it('keeps stale prices searchable and clears the warning on recovery', async () => {
+    mockFetch()
+      .mockResolvedValueOnce(marketResponse(marketCoins, 'STALE'))
+      .mockResolvedValueOnce(
+        marketResponse([{ ...bitcoin, priceUsd: 61000 }], 'MISS'),
+      )
+    const { user } = await renderPage()
+    expect(await screen.findByText('Prices may be outdated')).toBeVisible()
+    await user.type(
+      screen.getByRole('textbox', { name: 'Search coins' }),
+      'BTC',
+    )
+    expect(displayedCoinNames()).toEqual(['Bitcoin'])
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('$61,000.00')).toBeVisible()
+    expect(screen.queryByText('Prices may be outdated')).toBeNull()
+  })
+
   it('shows a skeleton until market prices arrive', async () => {
     // Arrange
     const api = mockFetch()
@@ -199,7 +222,7 @@ describe('Dashboard: using the table', () => {
       await screen.findByRole('heading', { name: 'Litecoin' }),
     ).toBeVisible()
     expect(api).toHaveBeenLastCalledWith(
-      '/api/market/coins/2',
+      '/api/market/coins/2?allowStale=true',
       expect.anything(),
     )
   })

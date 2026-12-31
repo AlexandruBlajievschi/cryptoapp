@@ -35,7 +35,7 @@ function Dashboard() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<MarketSort>(null)
   const {
-    data: coins,
+    data: snapshot,
     dataUpdatedAt,
     isPending,
     isError,
@@ -49,6 +49,7 @@ function Dashboard() {
     refetchOnReconnect: false,
     retry: false,
   })
+  const coins = snapshot?.data
   const oldestQuote = coins ? oldestQuoteTimestamp(coins) : null
   const matches = selectMarketCoins(coins ?? [], search, sort)
   const visibleCoins = matches.slice(0, rowLimit)
@@ -107,6 +108,20 @@ function Dashboard() {
             mt="md"
             color="blue.9"
             variant="filled"
+            loading={isFetching}
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        </Alert>
+      )}
+      {snapshot?.isStale && !isError && (
+        <Alert color="yellow" c="dark.8" title="Prices may be outdated">
+          Live prices are temporarily unavailable. Showing the last available
+          prices.
+          <Button
+            display="block"
+            mt="sm"
             loading={isFetching}
             onClick={() => void refetch()}
           >

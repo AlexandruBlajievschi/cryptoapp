@@ -11,13 +11,13 @@ export class HttpError extends Error {
   }
 }
 
-async function requestJson<T>(
+async function request(
   url: string,
   method: string,
   body?: unknown,
   signal?: AbortSignal,
   extraHeaders?: Record<string, string>,
-): Promise<T> {
+): Promise<Response> {
   const timeoutSignal = AbortSignal.timeout(15_000)
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -40,6 +40,20 @@ async function requestJson<T>(
     throw new HttpError(response.status, problem?.errors)
   }
 
+  return response
+}
+
+async function requestJson<T>(...args: Parameters<typeof request>): Promise<T> {
+  const response = await request(...args)
+  return readJson<T>(response)
+}
+
+export async function getJsonWithHeaders<T>(url: string, signal?: AbortSignal) {
+  const response = await request(url, 'GET', undefined, signal)
+  return { body: await readJson<T>(response), headers: response.headers }
+}
+
+async function readJson<T>(response: Response): Promise<T> {
   const text = await response.text()
   return text ? (JSON.parse(text) as T) : (undefined as T)
 }

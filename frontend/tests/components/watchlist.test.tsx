@@ -1,7 +1,12 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { sessionKey } from '../../src/lib/useSession'
-import { freePlan, jsonResponse, pendingResponse } from '../support/api'
+import {
+  freePlan,
+  jsonResponse,
+  marketResponse,
+  pendingResponse,
+} from '../support/api'
 import { bitcoin, litecoin } from '../support/coins'
 import { renderPage } from '../support/renderPage'
 
@@ -28,6 +33,9 @@ function arrange(coinIds: number[] = []) {
       coinLimit: number
     }[],
     failList: false,
+    listing: [bitcoin],
+    staleListing: false,
+    staleDetail: false,
     failQuote: false,
     failSnapshot: false,
     failSave: 0,
@@ -89,15 +97,16 @@ function arrange(coinIds: number[] = []) {
       return jsonResponse({
         data: { headerName: 'X-Test', requestToken: 'token' },
       })
-    if (url === '/api/market/coins?limit=50')
+    if (url === '/api/market/coins?limit=50&allowStale=true')
       return state.failSnapshot
         ? jsonResponse({}, 503)
-        : jsonResponse({ data: [bitcoin] })
-    if (url === '/api/market/coins/1') return jsonResponse({ data: bitcoin })
-    if (url === '/api/market/coins/2')
+        : marketResponse(state.listing, state.staleListing ? 'STALE' : 'HIT')
+    if (url === '/api/market/coins/1?allowStale=true')
+      return jsonResponse({ data: bitcoin })
+    if (url === '/api/market/coins/2?allowStale=true')
       return state.failQuote
         ? jsonResponse({}, 503)
-        : jsonResponse({ data: litecoin })
+        : marketResponse(litecoin, state.staleDetail ? 'STALE' : 'HIT')
     if (url.startsWith('/api/watchlists/7/coins')) {
       expect(init.headers).toMatchObject({ 'X-Test': 'token' })
       if (state.failSave) return jsonResponse({}, state.failSave)
@@ -196,6 +205,54 @@ it('rechecks server membership after another tab takes the last slot', async () 
   ).toHaveAttribute('href', '/watchlist')
 })
 
+it.each([true, false])(
+  'labels and retries only the stale source (stale listing %s)',
+  async (staleListing) => {
+    const state = arrange([1, 2])
+    state.staleListing = staleListing
+    state.staleDetail = !staleListing
+    const { user } = await renderPage('/watchlist')
+    await screen.findByText('Litecoin')
+    const rows = screen
+      .getAllByRole('listitem')
+      .filter((row) => within(row).queryByText(/Bitcoin|Litecoin/))
+    expect(
+      within(rows[staleListing ? 0 : 1]).getByText('Stale price'),
+    ).toBeVisible()
+    expect(screen.getAllByText('Stale price')).toHaveLength(1)
+    state.staleDetail = state.staleListing = false
+    state.requests.length = 0
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText('Stale price')).toBeNull())
+    expect(
+      state.requests.filter((call) => call.includes('/market/coins')),
+    ).toEqual([
+      staleListing
+        ? 'GET /api/market/coins?limit=50&allowStale=true'
+        : 'GET /api/market/coins/2?allowStale=true',
+    ])
+  },
+)
+
+it('ignores a stale listing when all saved quotes come from fresh details', async () => {
+  const state = arrange([1, 2])
+  state.listing = []
+  state.staleListing = true
+  await renderPage('/watchlist')
+  expect(await screen.findByText('Bitcoin')).toBeVisible()
+  expect(await screen.findByText('Litecoin')).toBeVisible()
+  expect(screen.queryByText('Some prices are outdated')).toBeNull()
+  expect(screen.queryByText('Stale price')).toBeNull()
+})
+
+it('shows stale listing prices alongside missing quotes', async () => {
+  const state = arrange([1, 2])
+  state.staleListing = state.failQuote = true
+  await renderPage('/watchlist')
+  expect(await screen.findByText('Quote unavailable')).toBeVisible()
+  expect(screen.getByText('Stale price')).toBeVisible()
+})
+
 it('uses a single listing for known coins and retries only missing detail quotes after a failure', async () => {
   const state = arrange([1, 2])
   state.failQuote = true
@@ -205,16 +262,20 @@ it('uses a single listing for known coins and retries only missing detail quotes
   expect(
     screen.getByRole('button', { name: 'Remove Coin #2 from watchlist' }),
   ).toBeEnabled()
-  expect(state.requests).not.toContain('GET /api/market/coins/1')
+  expect(state.requests).not.toContain(
+    'GET /api/market/coins/1?allowStale=true',
+  )
   state.failQuote = false
   expect(screen.queryByRole('button', { name: 'Refresh prices' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Try again' }))
   expect(
-    state.requests.filter((call) => call.endsWith('coins?limit=50')),
+    state.requests.filter((call) =>
+      call.endsWith('coins?limit=50&allowStale=true'),
+    ),
   ).toHaveLength(1)
   expect(await screen.findByRole('link', { name: 'Litecoin' })).toBeVisible()
   expect(
-    state.requests.filter((call) => call.endsWith('coins/2')),
+    state.requests.filter((call) => call.endsWith('coins/2?allowStale=true')),
   ).toHaveLength(2)
 })
 
@@ -264,7 +325,8 @@ it('waits for membership before offering a save and keeps removal available at c
     if (url === '/api/billing/entitlements')
       return jsonResponse({ data: freePlan })
     if (url === '/api/me') return jsonResponse({ data: { id: 'A' } })
-    if (url === '/api/market/coins/1') return jsonResponse({ data: bitcoin })
+    if (url === '/api/market/coins/1?allowStale=true')
+      return jsonResponse({ data: bitcoin })
     if (url === '/api/watchlists') return pending.response
     throw new Error(url)
   })

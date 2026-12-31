@@ -1,14 +1,13 @@
-import { getJson } from '../lib/http'
-import type { MarketCoin } from '../types/market'
+import { getJsonWithHeaders } from '../lib/http'
+import type { MarketResult, MarketCoin } from '../types/market'
 
 export async function getMarketCoin(
   id: number,
   signal?: AbortSignal,
-): Promise<MarketCoin> {
-  const response = await getJson<{ data: MarketCoin }>(
-    `/api/market/coins/${id}`,
-    signal,
-  )
+): Promise<MarketResult<MarketCoin>> {
+  const { body: response, headers } = await getJsonWithHeaders<{
+    data: MarketCoin
+  }>(`/api/market/coins/${id}?allowStale=true`, signal)
   const coin = response?.data
   if (
     !coin ||
@@ -28,5 +27,5 @@ export async function getMarketCoin(
   ) {
     throw new Error('The market API returned an unexpected coin response.')
   }
-  return coin
+  return { data: coin, isStale: headers.get('X-Cache') === 'STALE' }
 }

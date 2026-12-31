@@ -36,7 +36,7 @@ function CoinDetail() {
   const validId =
     /^[1-9]\d*$/.test(id) && Number.isInteger(coinId) && coinId <= 2_147_483_647
   const {
-    data: coin,
+    data: quote,
     dataUpdatedAt,
     isPending,
     isError,
@@ -52,6 +52,7 @@ function CoinDetail() {
     refetchOnReconnect: false,
     retry: false,
   })
+  const coin = quote?.data
   const notFound = error instanceof HttpError && error.status === 404
 
   return (
@@ -126,10 +127,28 @@ function CoinDetail() {
                   </Badge>
                 </Stack>
                 <Group gap="sm" align="start">
-                  <CoinTrading key={'trade-' + coin.id} coin={coin} />
+                  <CoinTrading
+                    key={'trade-' + coin.id}
+                    coin={coin}
+                    isStale={quote.isStale}
+                  />
                   <WatchlistButton key={coin.id} coinId={coin.id} />
                 </Group>
               </Group>
+              {quote.isStale && (
+                <Alert color="yellow" c="dark.8" title="This price is outdated">
+                  Live prices are temporarily unavailable. Simulated trading
+                  requires a fresh price.
+                  <Button
+                    display="block"
+                    mt="sm"
+                    loading={isFetching}
+                    onClick={() => void refetch()}
+                  >
+                    Try again
+                  </Button>
+                </Alert>
+              )}
               {isFetching && (
                 <Text role="status" size="sm" c="blue.9">
                   Updating quote. Your current snapshot stays visible.

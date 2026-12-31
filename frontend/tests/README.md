@@ -104,4 +104,13 @@ The final coverage review added successful coin refresh, switching coins while t
 
 The old `tests/marketView.test.mjs` has been replaced by the readable Vitest search/sort file above. The former Node TypeScript-stripping command is no longer needed. Test files have their own TypeScript configuration, so Node/test globals do not enter the application configuration.
 
+### Stale price checks
+
+From `frontend`, run `npm run test:e2e -- --grep "shows retained prices"`
+for the desktop and mobile journey through Dashboard, a mixed watchlist and
+signed-in coin details. Playwright intercepts API calls and serves a stale
+detail until recovery, then a new price and timestamp on retry. Add `--debug` to step through it.
+Vitest covers both directions of mixed freshness, retry request counts,
+expired fallback and an open simulated trade dialog losing its fresh quote.
+
 These tests use controlled API responses. Check the real backend separately when accepting an integration change. See the [watchlist manual checks](../README.md#watchlist-cg-021).

@@ -33,6 +33,15 @@ export function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+export function marketResponse(
+  data: unknown,
+  status: 'HIT' | 'MISS' | 'STALE',
+) {
+  const response = jsonResponse({ data })
+  response.headers.set('X-Cache', status)
+  return response
+}
+
 export function pendingResponse() {
   let finish!: (response: Response) => void
   const response = new Promise<Response>((resolve) => {

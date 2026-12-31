@@ -1,6 +1,12 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { freePlan, jsonResponse, pendingResponse } from '../support/api'
+import {
+  freePlan,
+  jsonResponse,
+  marketResponse,
+  pendingResponse,
+} from '../support/api'
+import { bitcoin } from '../support/coins'
 import { renderPage } from '../support/renderPage'
 
 const holding = {
@@ -14,6 +20,43 @@ const holding = {
   unrealizedPnlPercent: 100 / 3,
   quoteTimestampUtc: '2026-12-22T12:00:00Z',
 }
+
+it('closes an open draft when the quote becomes stale and requires a fresh retry', async () => {
+  let stale = false
+  const posts: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (init.method === 'POST') posts.push(url)
+    if (url === '/api/me') return jsonResponse({ data: { id: 'A' } })
+    if (url === '/api/billing/entitlements')
+      return jsonResponse({ data: freePlan })
+    if (url === '/api/watchlists') return jsonResponse({ data: [] })
+    if (url === '/api/market/coins/1?allowStale=true')
+      return marketResponse(bitcoin, stale ? 'STALE' : 'MISS')
+    throw Error('Unexpected request ' + url)
+  })
+  const { user, queryClient } = await renderPage('/coins/1')
+  const buy = () => screen.getByRole('button', { name: 'Buy Bitcoin' })
+  await user.click(await screen.findByRole('button', { name: 'Buy Bitcoin' }))
+  expect(await screen.findByRole('dialog')).toBeVisible()
+  stale = true
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: ['market', 'coin', 1] })
+  })
+  expect(await screen.findByText('This price is outdated')).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(buy()).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Sell Bitcoin' })).toBeDisabled()
+  const retry = screen.getByRole('button', { name: 'Try again' })
+  await user.click(retry)
+  await waitFor(() => expect(retry).toBeEnabled())
+  expect(buy()).toBeDisabled()
+  expect(posts).toHaveLength(0)
+  stale = false
+  await user.click(retry)
+  await waitFor(() => expect(buy()).toBeEnabled())
+  expect(screen.queryByText('This price is outdated')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
 
 async function arrange() {
   const state = {

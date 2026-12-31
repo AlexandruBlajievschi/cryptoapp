@@ -175,11 +175,8 @@ function SavedQuotes({
     refetchOnReconnect: false,
     retry: false,
   })
-  const listed = new Map(
-    multiple && snapshot.isSuccess
-      ? snapshot.data.map((coin) => [coin.id, coin])
-      : [],
-  )
+  const listing = multiple && snapshot.isSuccess ? snapshot.data : undefined
+  const listed = new Map(listing?.data.map((coin) => [coin.id, coin]))
   // A failed listing should not trigger a burst of up to 50 detail requests.
   const fallbackIds = multiple
     ? snapshot.isSuccess
@@ -197,7 +194,19 @@ function SavedQuotes({
       retry: false,
     })),
   })
-  const failedDetails = details.filter((quote) => quote.isError)
+  const staleListing =
+    listing?.isStale === true && ids.some((id) => listed.has(id))
+  const retryDetails = details.filter(
+    (quote) => quote.isError || quote.data?.isStale,
+  )
+  const hasStalePrices =
+    staleListing ||
+    details.some((quote) => quote.isSuccess && quote.data.isStale)
+
+  function retryPrices() {
+    if (staleListing) void snapshot.refetch()
+    retryDetails.forEach((quote) => void quote.refetch())
+  }
 
   return (
     <Paper withBorder radius="md">
@@ -214,9 +223,9 @@ function SavedQuotes({
       <Stack gap={0} role="list">
         {ids.map((id, index) => {
           const detail = details[fallbackIds.indexOf(id)]
-          const coin = detail?.isError
-            ? undefined
-            : (detail?.data ?? listed.get(id))
+          const quote = detail?.isSuccess ? detail.data : undefined
+          const coin = quote?.data ?? listed.get(id)
+          const isStale = quote?.isStale ?? staleListing
           const loading = detail?.isPending ?? (multiple && snapshot.isPending)
           const name = coin?.name ?? 'Coin #' + id
           return (
@@ -250,6 +259,11 @@ function SavedQuotes({
                   {coin ? (
                     <Group justify="space-between" gap="xs">
                       <Stack gap={3}>
+                        {isStale && (
+                          <Badge color="yellow" c="dark.8" variant="light">
+                            Stale price
+                          </Badge>
+                        )}
                         <Text fw={600}>{formatPriceUsd(coin.priceUsd)}</Text>
                         <Text size="xs" c="dimmed">
                           {formatUtcTimestamp(Date.parse(coin.lastUpdatedUtc))}
@@ -303,17 +317,22 @@ function SavedQuotes({
           )
         })}
       </Stack>
-      {failedDetails.length > 0 && (
+      {(staleListing || retryDetails.length > 0) && (
         <Alert
-          color="orange"
+          color={hasStalePrices ? 'yellow' : 'orange'}
           radius={0}
-          title="Some prices could not be loaded"
+          title={
+            hasStalePrices
+              ? 'Some prices are outdated'
+              : 'Some prices could not be loaded'
+          }
         >
           <Button
-            onClick={() =>
-              failedDetails.forEach((quote) => void quote.refetch())
+            onClick={retryPrices}
+            loading={
+              (staleListing && snapshot.isFetching) ||
+              retryDetails.some((quote) => quote.isFetching)
             }
-            loading={failedDetails.some((quote) => quote.isFetching)}
           >
             Try again
           </Button>

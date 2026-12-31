@@ -35,24 +35,26 @@ export function TradeButtons({
   compact = false,
 }: {
   name: string
-  onSelect: (side: Trade['side']) => void
+  onSelect?: (side: Trade['side']) => void
   compact?: boolean
 }) {
   return (
     <Group gap={6} wrap="nowrap" justify="end">
       <Button
+        disabled={!onSelect}
         size={compact ? 'xs' : 'sm'}
         color="blue.9"
         aria-label={'Buy ' + name}
-        onClick={() => onSelect('BUY')}
+        onClick={() => onSelect?.('BUY')}
       >
         Buy
       </Button>
       <Button
+        disabled={!onSelect}
         size={compact ? 'xs' : 'sm'}
         variant="default"
         aria-label={'Sell ' + name}
-        onClick={() => onSelect('SELL')}
+        onClick={() => onSelect?.('SELL')}
       >
         Sell
       </Button>
@@ -60,7 +62,13 @@ export function TradeButtons({
   )
 }
 
-export function CoinTrading({ coin }: { coin: MarketCoin }) {
+export function CoinTrading({
+  coin,
+  isStale,
+}: {
+  coin: MarketCoin
+  isStale: boolean
+}) {
   const session = useSession()
   if (!session.isSuccess) return null
   if (!session.data)
@@ -69,6 +77,7 @@ export function CoinTrading({ coin }: { coin: MarketCoin }) {
         <SignInButton label="Sign in to trade" />
       </div>
     )
+  if (isStale) return <TradeButtons name={coin.name} />
   if (coin.priceUsd <= 0)
     return <Text size="sm">Trading requires a valid quote.</Text>
   return (

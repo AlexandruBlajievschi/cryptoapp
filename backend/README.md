@@ -794,7 +794,7 @@ invalid responses and missing coins never trigger fallback. Sentiment
 keeps its independent one-hour cache. A successful refresh replaces stale
 data and restores normal MISS/HIT headers.
 
-The frontend will opt in with visible warnings in CG-039.3. Trades,
+The frontend opts in with [visible warnings and retry](../frontend/README.md#stale-market-prices-cg-0393). Trades,
 watchlist additions and portfolio valuations always use fresh-only reads.
 Two callers may share a failed refresh while receiving different results.
 
