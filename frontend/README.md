@@ -429,6 +429,32 @@ Guests and Free users have no export button.
 5. Run `npm run test:e2e -- portfolio.spec.ts` from `frontend` for desktop
    and mobile checks of the filename, contents and recovery.
 
+## Portfolio outage and recovery (CG-039.4)
+
+From `frontend`, leave port 4174 free and run the following command.
+Playwright supplies the account, portfolio and transaction responses.
+
+```powershell
+npm.cmd run test:e2e -- --grep "keeps positions" --debug --project=desktop
+```
+
+1. Step over navigation to `/portfolio` and the warning assertion in the
+   Playwright Inspector. Check **Some prices are unavailable**. The total,
+   current price, holding value and return should read **Unavailable**.
+2. Check that Bitcoin still shows two units with a $2 average buy price.
+   Transaction history should show one **BUY** for $4. In Network, both
+   portfolio and transaction requests should succeed during the outage.
+3. Step over the test's **Refresh** click and wait for the warning to clear.
+   Check the $2 price, $4 holding value, $4 total and genuine 0.00% return.
+   The original purchase should still be there.
+4. Repeat with `--project=mobile`. To inspect the dashboard, portfolio,
+   watchlist and coin details together, change the filter to
+   `--grep "shows retained prices"`. That journey restores Bitcoin at
+   $61,000 and revisits the portfolio with a $122,000 total.
+
+The [backend walkthrough](../backend/README.md#verify-independent-features-during-an-outage-cg-0394)
+checks actual sign-in, lesson reads, database history and circuit recovery.
+
 ## Portfolio dashboard (CG-027)
 
 Start the current backend and frontend with `make up` and open

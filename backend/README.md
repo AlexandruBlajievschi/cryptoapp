@@ -735,6 +735,38 @@ dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualified
    settings. `TotalDeadlineIncludesEarlierAttemptsAndWaits` uses simulated
    time to show the deadline can stop retries earlier.
 
+### Verify independent features during an outage (CG-039.4)
+
+Start Docker and run this from the repository root. The test uses an isolated
+PostgreSQL database, a generated test login, a fake clock and a simulated
+CoinMarketCap handler. No provider credentials or running API are needed.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter FullyQualifiedName~MarketOutageTests
+```
+
+For manual inspection, debug [MarketOutageTests](../backend.Test/Integration/Features/Portfolio/MarketOutageTests.cs)
+in your .NET test explorer. Step through these checkpoints on the same host.
+
+1. Break at `clock.Advance(300)`. Inspect `purchase` and the preceding
+   `CheckPosition` call. Two simulated units bought at $2 are worth $4.
+2. Step through the three failed operations. The fake provider returns 503,
+   the API reports 502 after retries, then the open circuit rejects a new ID
+   with 503 and a 30-second Retry-After. Record `callsAtBreak`.
+3. Before login, inspect the lesson list and the selected lesson's content.
+   The fresh client gets 401 for transaction history. Login returns 204,
+   `/api/me` identifies the owner and history returns the original purchase.
+4. Step into `CheckPosition(visitor, null)`. Inspect the JSON returned by
+   `GET /api/portfolio`. Quantity and average remain 2. Current price, quote
+   time, holding value and total are null. The valuation is incomplete.
+   Confirm `provider.Calls` still equals `callsAtBreak`.
+5. Advance the clock by 30 seconds and restore the handler. Inspect the
+   final portfolio response for a fresh timestamp and the $4 total.
+   Exactly one new provider call occurs and the purchase is unchanged.
+
+See the [browser walkthrough](../frontend/README.md#portfolio-outage-and-recovery-cg-0394)
+for the corresponding display checks.
+
 ### CoinMarketCap circuit breaker (CG-039.1)
 
 Listings and quotes share one circuit per API process. The `CoinMarketCap`

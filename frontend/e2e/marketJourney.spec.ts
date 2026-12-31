@@ -5,6 +5,7 @@ import {
 } from '../tests/support/coins'
 import { expect, it } from './support/browserTest'
 import { arrangeMarketApi } from './support/marketApi'
+import { arrangeOutagePortfolio } from './support/outagePortfolio'
 
 it.beforeEach(async ({ page }) => {
   await arrangeMarketApi(page)
@@ -36,6 +37,7 @@ it('shows retained prices and restores trading after recovery', async ({
     route.fulfill({ ...stale, json: { data: [bitcoin] } }),
   )
   let recovered = false
+  await arrangeOutagePortfolio(page, () => (recovered ? 61000 : null))
   await page.route('**/api/market/coins/1?allowStale=true', (route) =>
     recovered
       ? route.fulfill({
@@ -54,6 +56,11 @@ it('shows retained prices and restores trading after recovery', async ({
   await page.goto('/dashboard')
   await expect(page.getByText('Prices may be outdated')).toBeVisible()
   await expect(page.getByText('12 Dec 2026, 10:00 UTC')).toBeVisible()
+  await page.goto('/portfolio')
+  await expect(page.getByText('Some prices are unavailable')).toBeVisible()
+  await expect(
+    page.getByRole('table', { name: 'Transaction history' }),
+  ).toContainText('BUY')
   await page.goto('/watchlist')
   const rows = page.getByRole('listitem')
   await expect(rows.filter({ hasText: 'Bitcoin' })).toContainText('Stale price')
@@ -74,6 +81,9 @@ it('shows retained prices and restores trading after recovery', async ({
   await expect(page.getByText('12 Dec 2026, 10:15 UTC')).toBeVisible()
   await expect(buy).toBeEnabled()
   await expect(sell).toBeEnabled()
+  await page.goto('/portfolio')
+  await expect(page.getByText('$122,000.00', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('Some prices are unavailable')).toHaveCount(0)
 })
 
 it('shows sentiment, attribution and a readable scale when prices fail', async ({

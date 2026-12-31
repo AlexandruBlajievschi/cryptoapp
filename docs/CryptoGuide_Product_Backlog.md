@@ -690,24 +690,25 @@ The live CoinMarketCap check encountered HTTP 429.
 - AC: Learning, sign-in and portfolio transaction history remain available when market data is down.
 
 **CG-039.1 — Implement the CoinMarketCap circuit breaker (S, S)**
-- Status: Backlog. Depends on CG-037 and CG-038.
+- Status: Done. Developer confirmed manual acceptance on 31 December 2026. Merged in `4ef3a09`. Depends on CG-037 and CG-038.
 - AC: Repeated 5xx or timeout failures open one circuit for listings and quotes per API process. Count each failed operation once after retries, even when readers share a fetch.
 - AC: While open, serve fresh cache hits and return 503 with Retry-After on misses without new provider calls. Preserve independent 429 cooldowns and exclude caller cancellation and routine 4xx errors from the failure count.
 - AC: Allow one recovery probe after the break. Success restores normal requests and another eligible failure restarts the break. Verify call counts, concurrency and recovery with a fake handler and clock.
 
 **CG-039.2 — Return permitted stale market data for display (S, S)**
-- Status: Backlog. Depends on CG-039.1.
+- Status: Done. Developer confirmed manual acceptance on 31 December 2026. Merged in `ac04a54`. Depends on CG-039.1.
 - AC: Retain validated listings and quotes in memory for a bounded, permitted period after freshness expires. On eligible outages, return matching retained data with explicit stale metadata and original quote timestamps. Reads never extend retention.
 - AC: Preserve existing errors when no eligible data remains. Test expiry, recovery and listing-to-detail reuse. Keep sentiment independent.
 - AC: Restrict fallback to display reads. Prove expired quotes cannot price simulated trades, validate watchlist additions or silently enter current portfolio valuations.
 
 **CG-039.3 — Show stale prices and protect simulated trading in the UI (S, S)**
-- Status: Backlog. Depends on CG-039.2.
+- Status: Done. Developer confirmed manual acceptance on 31 December 2026. Merged in `35bda18`. Depends on CG-039.2.
 - AC: Dashboard, coin details and watchlists identify stale prices and quote times, including mixed watchlist results. Show a helpful error when no data is available.
 - AC: Disable simulated trading on stale quotes. Verify retry restores fresh prices, clears warnings and restores eligible actions.
 
 **CG-039.4 — Verify independent features during market outages (S, S)**
-- Status: Backlog. Depends on CG-039.3.
+- Status: Done. Developer confirmed manual acceptance on 31 December 2026. Depends on CG-039.3.
+- Verification: 354 backend tests, 217 frontend tests and 78 browser checks passed. The retained-price browser scenario now supplies portfolio and history responses during the outage and after recovery.
 - AC: During a simulated sustained CoinMarketCap outage, demonstrate learning, sign-in and access to the signed-in user's recorded transaction history.
 - AC: Verify unavailable valuations do not appear as zero or hide positions. Cover outage and recovery with automated tests and document repeatable manual checks.
 

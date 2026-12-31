@@ -4,6 +4,12 @@ Start with a scenario name. Each name states what a user should experience, and 
 
 ## Find the right file
 
+CG-039.4 uses `../e2e/support/outagePortfolio.ts` in two browser journeys.
+`portfolio.spec.ts` checks missing valuations, preserved holdings and history,
+then recovery on Refresh. `marketJourney.spec.ts` checks that retained market
+prices can coexist with unavailable portfolio valuations. Run both from
+`frontend` with `npm.cmd run test:e2e -- --grep "shows retained prices|keeps positions"`.
+
 CG-034.6 uses `unit/portfolioApi.test.ts` for CSV response validation,
 `components/portfolio.test.tsx` for cancellation, account changes and retry,
 and `../e2e/portfolio.spec.ts` for desktop and mobile downloads from page two.

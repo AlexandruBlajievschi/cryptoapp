@@ -1,6 +1,53 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expect, it } from './support/browserTest'
+import { arrangeOutagePortfolio } from './support/outagePortfolio'
+
+it('keeps positions and history visible during a market outage and restores valuations on refresh', async ({
+  page,
+}) => {
+  await page.route('**/api/me', (route) =>
+    route.fulfill({ json: { data: { id: 'A', email: 'owner@example.test' } } }),
+  )
+  let price: number | null = null
+  await arrangeOutagePortfolio(page, () => price)
+  await page.goto('/portfolio')
+
+  const warning = page.getByText('Some prices are unavailable')
+  const total = page.getByText(/Total portfolio value/).locator('..')
+  const holdings = page.getByRole('table', { name: 'Holdings' })
+  const history = page.getByRole('table', { name: 'Transaction history' })
+  const cells = holdings.locator('tbody td')
+  const currentPrice = cells.filter({ hasText: /^Current price/ })
+  const value = cells.filter({ hasText: /^Value/ })
+  const returns = cells.filter({ hasText: /^Unrealised P&L/ })
+  await expect(warning).toBeVisible()
+  await expect(total).toContainText('Unavailable')
+  await expect(holdings).toContainText('Bitcoin')
+  await expect(cells.filter({ hasText: /^Quantity/ })).toHaveText(
+    /^Quantity\s*2$/,
+  )
+  await expect(currentPrice).toContainText('Unavailable')
+  await expect(cells.filter({ hasText: /^Avg. buy price/ })).toContainText(
+    '$2.00',
+  )
+  await expect(value).toContainText('Unavailable')
+  await expect(returns).toContainText('Unavailable')
+  await expect(history).toContainText('BUY')
+  await expect(history).toContainText('Bitcoin')
+  await expect(history).toContainText('$4.00')
+
+  price = 2
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(warning).toHaveCount(0)
+  await expect(total).toContainText('$4.00')
+  await expect(currentPrice).toContainText('$2.00')
+  await expect(value).toContainText('$4.00')
+  await expect(returns).toContainText('0.00%')
+  await expect(history.locator('tbody tr')).toHaveCount(1)
+  await expect(history).toContainText('BUY')
+  await expect(history).toContainText('$4.00')
+})
 
 async function openPortfolio(page: Page) {
   let reads = 0
