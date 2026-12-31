@@ -1,4 +1,6 @@
 using System.Net;
+using backend.Features.Markets;
+using backend.Features.Markets.Contracts;
 using System.Text.Json;
 using backend.Features.Markets.Exceptions;
 using backend.Infrastructure.ExternalApis.CoinMarketCap;
@@ -31,7 +33,8 @@ public class CoinMarketCapClientTests : IDisposable
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ProviderCache:RateLimitCooldown"] = "00:01:00",
-            ["ProviderCache:CoinMarketCap"] = "00:05:00"
+            ["ProviderCache:CoinMarketCap"] = "00:05:00",
+            ["ProviderCache:CoinMarketCapStaleWindow"] = "00:10:00"
         }).Build();
         _cache = new ProviderCache(_memory, config, _clock);
     }
@@ -134,6 +137,59 @@ public class CoinMarketCapClientTests : IDisposable
         handler.Release.SetResult(Response(200));
         await pending;
         await Assert.ThrowsAsync<MarketCircuitOpenException>(() => client.GetCoinByIdAsync(default, 1));
+    }
+
+    private sealed class PendingQuoteHandler : HttpMessageHandler
+    {
+        public int Calls;
+        public TaskCompletionSource<HttpResponseMessage> Release { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Interlocked.Increment(ref Calls);
+            return Release.Task.WaitAsync(token);
+        }
+    }
+
+    [Theory]
+    [InlineData("connection")]
+    [InlineData("timeout")]
+    [InlineData("expired")]
+    [InlineData("cancelled")]
+    public async Task SharedRefreshAppliesFallbackOnlyToEligibleDisplayReader(string scenario)
+    {
+        var handler = new PendingQuoteHandler();
+        using var http = CreateClient(handler);
+        var market = new MarketService(CreateMarketClient(http), _cache);
+        var coin = new CoinDto
+        {
+            Id = 1, Name = "Test", Symbol = "T", Rank = 1, PriceUsd = 2,
+            MarketCapUsd = 50, Volume24hUsd = 1, Change24hPercent = 0, LastUpdatedUtc = _clock.GetUtcNow()
+        };
+        _cache.Set(Provider.CoinMarketCap, "coin:1", coin, _clock.GetUtcNow().AddMinutes(5));
+        _clock.Advance(TimeSpan.FromSeconds(899));
+        using var caller = new CancellationTokenSource();
+        var strict = market.GetCoinByIdAsync(default, 1);
+        var display = market.GetCoinForDisplayAsync(caller.Token, 1, true);
+        if (scenario == "expired") _clock.Advance(TimeSpan.FromSeconds(1));
+        if (scenario == "cancelled") caller.Cancel();
+        if (scenario == "timeout") handler.Release.SetException(new TaskCanceledException());
+        else handler.Release.SetException(new HttpRequestException(HttpRequestError.ConnectionError));
+
+        await Assert.ThrowsAnyAsync<MarketDataProviderException>(() => strict);
+        if (scenario == "expired")
+            await Assert.ThrowsAsync<MarketDataProviderException>(() => display);
+        else if (scenario == "cancelled")
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => display);
+        else
+        {
+            var result = await display;
+            Assert.NotNull(result);
+            Assert.Equal(CacheStatus.Stale, result.Status);
+            Assert.Same(coin, result.Value);
+        }
+        Assert.Equal(1, handler.Calls);
     }
 
     private sealed class DelayedSuccessHandler : HttpMessageHandler

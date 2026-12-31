@@ -180,6 +180,19 @@ public class WatchlistEndpointTests(PostgreSqlFixture database) : IClassFixture<
     }
 
     [Fact]
+    public async Task StaleDisplayPriceCannotValidateWatchlistAddition()
+    {
+        var id = await LoginAsync(_client);
+        await MarketTestData.ExpireQuoteAsync(_factory.Services, 1);
+        _provider.Status = HttpStatusCode.TooManyRequests;
+        using var display = await _client.GetAsync("/api/market/coins/1?allowStale=true");
+        Assert.Equal("STALE", display.Headers.GetValues("X-Cache").Single());
+        using var added = await _client.PostAsJsonAsync($"{Lists}/{id}/coins?allowStale=true", new { cmcCoinId = 1 });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, added.StatusCode);
+        Assert.Empty((await ReadAsync(_client)).CoinIds);
+    }
+
+    [Fact]
     public async Task ProviderErrorsDoNotSaveCoinsOrPreventRemoval()
     {
         var id = await LoginAsync(_client);

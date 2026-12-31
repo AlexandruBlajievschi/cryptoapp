@@ -167,6 +167,33 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task StaleDisplayPriceCannotPriceTradesOrPremiumValuations()
+    {
+        await Login(_client);
+        await PremiumTestAccount.SetAsync(_factory.Services);
+        Assert.Equal(HttpStatusCode.Created, (await Trade(_client, "BUY", 2)).StatusCode);
+        await MarketTestData.ExpireQuoteAsync(_factory.Services, 1);
+        _quotes.Outage = true;
+        using var display = await _client.GetAsync("/api/market/coins/1?allowStale=true");
+        Assert.Equal("STALE", display.Headers.GetValues("X-Cache").Single());
+
+        foreach (var side in new[] { "BUY", "SELL" })
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Trade(_client, side, 1)).StatusCode);
+        Assert.Single(Assert.Single(await Portfolios()).Transactions);
+
+        var json = await _client.GetFromJsonAsync<JsonElement>("/api/portfolio");
+        var summary = json.GetProperty("data").Deserialize<PortfolioDto>(JsonSerializerOptions.Web)!;
+        var position = Assert.Single(summary.Holdings);
+        Assert.Equal(2m, position.Quantity);
+        Assert.Null(position.CurrentPriceUsd);
+        Assert.Null(position.QuoteTimestampUtc);
+        Assert.Null(position.AllocationPercent);
+        Assert.Null(summary.TotalValueUsd);
+        Assert.Null(summary.TotalUnrealizedPnlUsd);
+        Assert.Equal(5m, summary.TotalCostBasisUsd);
+    }
+
+    [Fact]
     public async Task MissingCoinAndUnusablePricesNeverCreatePortfolio()
     {
         await Login(_client);
@@ -341,10 +368,12 @@ public class TradeEndpointTests(PostgreSqlFixture database) : IClassFixture<Post
     {
         public readonly System.Collections.Concurrent.ConcurrentBag<int> RequestedIds = new();
         public int Calls => RequestedIds.Count;
+        public bool Outage { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var id = int.Parse(QueryHelpers.ParseQuery(request.RequestUri!.Query)["id"].ToString());
             RequestedIds.Add(id);
+            if (Outage) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
             var price = id == 3 ? 0m : 2.5m;
             var body = id == 999 ? """{"data":[]}""" : FormattableString.Invariant($$$"""
                 {"data":[{"id":{{{id}}},"name":"Test","symbol":"T","cmc_rank":1,

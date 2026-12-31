@@ -6,11 +6,25 @@ namespace backend.Infrastructure.Caching;
 
 public enum Provider { CoinMarketCap, AlternativeMe }
 
-public record CacheResult<T>(T Value, DateTimeOffset? ExpiresAt = null, bool IsHit = false);
+public enum CacheStatus { Miss, Hit, Stale }
+
+public record CacheResult<T>(T Value, DateTimeOffset? ExpiresAt = null, CacheStatus Status = CacheStatus.Miss);
 
 public sealed class ProviderCache(IMemoryCache memory, IConfiguration configuration, TimeProvider clock)
 {
     private readonly Lock _gate = new();
+    private readonly TimeSpan _staleWindow = configuration.GetValue<TimeSpan>("ProviderCache:CoinMarketCapStaleWindow");
+
+    public CacheResult<T>? GetRetainedMarketData<T>(string key) where T : class
+    {
+        if (!memory.TryGetValue((Provider.CoinMarketCap, key), out CacheResult<T>? cached)
+            || cached?.ExpiresAt is not DateTimeOffset expiresAt)
+            return null;
+
+        var now = clock.GetUtcNow();
+        if (now < expiresAt) return cached with { Status = CacheStatus.Hit };
+        return now < expiresAt + _staleWindow ? cached with { Status = CacheStatus.Stale } : null;
+    }
 
     public async Task<CacheResult<T>?> GetAsync<T>(Provider provider, string key, Func<Task<T?>> fetch,
         CancellationToken token, Func<T, DateTimeOffset>? updatedAt = null)
@@ -24,8 +38,8 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
             Lazy<Task<CacheResult<T>?>> request;
             lock (_gate)
             {
-                if (memory.TryGetValue(cacheKey, out CacheResult<T>? cached) && cached is not null)
-                    return cached with { IsHit = true };
+                if (memory.TryGetValue(cacheKey, out CacheResult<T>? cached) && cached?.ExpiresAt > clock.GetUtcNow())
+                    return cached with { Status = CacheStatus.Hit };
 
                 CheckCooldown(provider);
 
@@ -54,10 +68,16 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
             if (updatedAt is not null && memory.TryGetValue(cacheKey, out CacheResult<T>? current)
                 && current is not null && updatedAt(current.Value) > updatedAt(value))
             {
-                return current with { IsHit = true };
+                // An older listing cannot turn a newer expired quote into a fresh hit.
+                if (current.ExpiresAt > clock.GetUtcNow()) return current with { Status = CacheStatus.Hit };
+                return new CacheResult<T>(value, expiresAt);
             }
 
-            return memory.Set(cacheKey, new CacheResult<T>(value, expiresAt), expiresAt);
+            var retainUntil = expiresAt;
+            if (provider == Provider.CoinMarketCap && _staleWindow > TimeSpan.Zero)
+                retainUntil += _staleWindow;
+
+            return memory.Set(cacheKey, new CacheResult<T>(value, expiresAt), retainUntil);
         }
     }
 
@@ -68,7 +88,16 @@ public sealed class ProviderCache(IMemoryCache memory, IConfiguration configurat
         try
         {
             var result = await fetch();
-            if (result is null) return null;
+            if (result is null)
+            {
+                // A successful lookup reporting no data supersedes an expired result.
+                lock (_gate)
+                {
+                    if (memory.TryGetValue(cacheKey, out CacheResult<T>? old) && old?.ExpiresAt <= clock.GetUtcNow())
+                        memory.Remove(cacheKey);
+                }
+                return null;
+            }
 
             var lifetime = configuration.GetValue<TimeSpan>($"ProviderCache:{provider}");
             var expiresAt = clock.GetUtcNow().Add(lifetime);

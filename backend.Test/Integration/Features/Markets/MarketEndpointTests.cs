@@ -59,6 +59,97 @@ public class MarketEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task RetainedListingAndDetailsRespectCooldownKeysAndAbsoluteDeadlines()
+    {
+        const string display = "?allowStale=true";
+        var listing = await _client.GetStringAsync(ListUrl);
+        var detail = await _client.GetStringAsync(DetailUrl);
+        _clock.Advance(299);
+        using var fresh = await _client.GetAsync(DetailUrl + display);
+        Assert.Equal("HIT", fresh.Headers.GetValues("X-Cache").Single());
+        _provider.Status = HttpStatusCode.TooManyRequests;
+        _provider.RetryAfter = "700";
+        _clock.Advance(1);
+
+        async Task CheckStale(string url, string original)
+        {
+            using var response = await _client.GetAsync(url + display);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("STALE", response.Headers.GetValues("X-Cache").Single());
+            Assert.Equal("0", response.Headers.GetValues("X-Cache-Expires-In").Single());
+            Assert.Equal(original, await response.Content.ReadAsStringAsync());
+        }
+
+        await CheckStale(ListUrl, listing);
+        await CheckStale(DetailUrl, detail);
+        foreach (var url in new[] { DetailUrl, ListUrl, ListUrl + display + "&page=2",
+            ListUrl + display + "&limit=1", ListUrl + "/2" + display })
+        {
+            using var blocked = await _client.GetAsync(url);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, blocked.StatusCode);
+        }
+        _clock.Advance(599);
+        await CheckStale(ListUrl, listing);
+        await CheckStale(DetailUrl, detail);
+        _clock.Advance(1);
+        foreach (var url in new[] { ListUrl, DetailUrl })
+        {
+            using var expired = await _client.GetAsync(url + display);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, expired.StatusCode);
+            Assert.Equal(TimeSpan.FromSeconds(100), expired.Headers.RetryAfter?.Delta);
+        }
+        Assert.Equal(2, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task StaleResponsesStillOpenCircuitAndRecoveryReplacesQuotes()
+    {
+        const string display = "?allowStale=true";
+        await _client.GetStringAsync(ListUrl);
+        _clock.Advance(300);
+        _provider.Status = HttpStatusCode.ServiceUnavailable;
+        for (var i = 0; i < 3; i++)
+        {
+            using var failed = await _client.GetAsync(DetailUrl + display);
+            Assert.Equal("STALE", failed.Headers.GetValues("X-Cache").Single());
+        }
+        using var open = await _client.GetAsync(ListUrl + display);
+        Assert.Equal("STALE", open.Headers.GetValues("X-Cache").Single());
+        var sentiment = await _client.GetFromJsonAsync<JsonElement>("/api/market/sentiment");
+        Assert.True(sentiment.GetProperty("data").GetProperty("isAvailable").GetBoolean());
+        Assert.Equal(10, _provider.Calls);
+
+        _clock.Advance(30);
+        _provider.Status = HttpStatusCode.OK;
+        _provider.LastUpdated = "2026-01-01T00:05:30Z";
+        using var recovered = await _client.GetAsync(ListUrl + display);
+        Assert.Equal("MISS", recovered.Headers.GetValues("X-Cache").Single());
+        using var quote = await _client.GetAsync(DetailUrl);
+        Assert.Equal("HIT", quote.Headers.GetValues("X-Cache").Single());
+        var json = await quote.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(_clock.UtcNow, json.GetProperty("data").GetProperty("lastUpdatedUtc").GetDateTimeOffset());
+        Assert.Equal(11, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task RetainedQuoteCannotMaskCredentialsInvalidDataOrMissingCoin()
+    {
+        const string url = DetailUrl + "?allowStale=true";
+        await _client.GetStringAsync(url);
+        _clock.Advance(300);
+        _provider.Status = HttpStatusCode.Unauthorized;
+        Assert.Equal(HttpStatusCode.BadGateway, (await _client.GetAsync(url)).StatusCode);
+        _provider.Status = HttpStatusCode.OK;
+        _provider.LastUpdated = "invalid";
+        Assert.Equal(HttpStatusCode.BadGateway, (await _client.GetAsync(url)).StatusCode);
+        _provider.Id = 2;
+        _provider.LastUpdated = "2026-01-01T00:05:00Z";
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url)).StatusCode);
+        _provider.Status = HttpStatusCode.BadGateway;
+        Assert.Equal(HttpStatusCode.BadGateway, (await _client.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
     public async Task OpenCircuitBlocksOnlyMarketMissesUntilRecovery()
     {
         await _client.GetStringAsync(ListUrl);

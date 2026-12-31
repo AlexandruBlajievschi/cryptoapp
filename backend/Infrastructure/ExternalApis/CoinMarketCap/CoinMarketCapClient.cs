@@ -57,7 +57,10 @@ public class CoinMarketCapClient(HttpClient client, ProviderCache cache, TimePro
                 || IsTransientConnection(exception))
                 outcome = CoinMarketCapCircuitBreaker.Outcome.Failure;
 
-            throw new MarketDataProviderException("Market data provider is unavailable.", exception);
+            throw new MarketDataProviderException("Market data provider is unavailable.", exception)
+            {
+                IsTransient = outcome == CoinMarketCapCircuitBreaker.Outcome.Failure
+            };
         }
         catch (JsonException exception)
         {

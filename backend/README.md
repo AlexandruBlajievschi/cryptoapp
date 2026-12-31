@@ -509,7 +509,8 @@ its lifetime. Opening a listed coin works during a rate-limit cooldown until its
 entry expires. A coin missing from the cache still needs a provider request.
 The watchlist uses those same routes. Account data stays separate. Identical concurrent
 misses share one fetch. No background job runs. Reading a value never extends its lifetime.
-The next request after expiry fetches fresh data. Restarting the API clears both providers' caches.
+The next request after freshness expires attempts a refresh subject to provider
+limits. Restarting the API clears both providers' caches.
 
 Only valid mapped coins with positive IDs enter the cache. Empty results, missing
 coins and errors are never cached. The API preserves `lastUpdatedUtc` from the
@@ -523,7 +524,8 @@ fallback cooldown uses `00:01:00`. A valid provider `Retry-After` takes preceden
 In Postman, open the response **Headers** tab. Both market quotes and sentiment
 include `X-Cache: MISS` for newly fetched data (including simultaneous requests
 sharing that fetch) or `X-Cache: HIT` for an existing entry. `X-Cache-Expires-In`
-is the remaining lifetime in seconds rounded up. Hits do not reset it. Errors,
+is the remaining fresh lifetime in seconds rounded up. Display requests can
+also receive [STALE](#stale-market-display-cg-0392). Hits do not reset it. Errors,
 empty results and unavailable sentiment omit both headers. The JSON is unchanged.
 
 1. Stop the running `make up` with Ctrl+C. Run `make up` again from the repository
@@ -749,7 +751,7 @@ After the break, the first miss gets one recovery operation with the usual
 retry budget. Other misses receive 503 with a one-second retry hint while
 the probe runs. Success closes the circuit. A counted failure starts another
 break. Cancellation or an inconclusive result frees the slot for the next miss.
-There is no background polling or stale fallback in this ticket.
+There is no background polling. Display requests can opt into fallback as described below.
 
 To reproduce locally, use the focused test command above or step through these
 tests in a debugger. Both use simulated time and fake provider responses.
@@ -762,6 +764,71 @@ tests in a debugger. Both use simulated time and fake provider responses.
 2. In `SuccessResetsTimeoutCountAndFailedProbeRestartsBreak`, observe a success
    clearing two timeouts. Three new timeouts open the circuit. A failed probe
    blocks requests for another 30 seconds before a successful probe.
+
+### Stale market display (CG-039.2)
+
+Only these public GETs support display fallback. Omit `allowStale` or set it
+to `false` for the default fresh-only behavior.
+
+- `GET /api/market/coins?page=1&limit=50&allowStale=true`
+- `GET /api/market/coins/1?allowStale=true`
+
+Each validated page and coin stays fresh for five minutes by default.
+`ProviderCache:CoinMarketCapStaleWindow` adds `00:10:00` of in-process
+retention after freshness ends. Set it to `00:00:00` to disable fallback.
+The deadlines start with the successful fetch. A listing seeds its coins
+with the same deadlines. Reading retained data never renews them.
+Eviction or restart may remove data sooner. This local learning setup
+uses an operational cache only. Check the applicable
+[CoinMarketCap licence](https://coinmarketcap.com/legal/pro-api-terms-personal/)
+before sharing data or deploying publicly.
+
+The API tries the normal refresh first. After exhausted 5xx, HTTP 408,
+transient connection errors, provider timeouts, rate limits, cooldowns or
+an open circuit, a matching retained value can return **200** with
+`X-Cache: STALE`, `X-Cache-Expires-In: 0` and unchanged `data` and
+`lastUpdatedUtc`. Match pages by page and limit and details by ID.
+A missing or expired entry preserves the original 502, 503 (including
+applicable Retry-After) or 504. Caller cancellation, authentication errors,
+invalid responses and missing coins never trigger fallback. Sentiment
+keeps its independent one-hour cache. A successful refresh replaces stale
+data and restores normal MISS/HIT headers.
+
+The frontend will opt in with visible warnings in CG-039.3. Trades,
+watchlist additions and portfolio valuations always use fresh-only reads.
+Two callers may share a failed refresh while receiving different results.
+
+#### Reproduce an outage without provider credentials
+
+Run from the repository root with Docker running. These tests use fake
+handlers, controlled expiry and isolated PostgreSQL for account operations.
+
+```powershell
+dotnet test backend.Test/backend.Test.csproj -c Release --filter "FullyQualifiedName~Retained|FullyQualifiedName~Stale|FullyQualifiedName~SharedRefresh"
+```
+
+1. Step through `RetainedListingAndDetailsRespectCooldownKeysAndAbsoluteDeadlines`.
+   Inspect the listing and coin at 299, 300, 899 and 900 seconds. Expect a
+   fresh hit, two stale checks with unchanged JSON, then 503 with 100 seconds
+   remaining on the simulated cooldown. Only two outbound calls occur.
+2. In `StaleResponsesStillOpenCircuitAndRecoveryReplacesQuotes`, inspect the
+   provider count before and after the recovery probe. It moves from 10 to
+   11 while the refreshed listing supplies the new detail timestamp.
+3. In the two `StaleDisplayPriceCannot` tests, inspect the authenticated
+   requests after a stale GET. POST `/api/portfolio/transactions` with
+   `{"cmcCoinId":1,"side":"BUY","quantity":1}` and then SELL, and POST
+   `/api/watchlists/{id}/coins` with `{"cmcCoinId":1}` return 503 during
+   cooldown. The original trade remains, membership stays empty and
+   GET `/api/portfolio` retains quantity with null price and total value.
+
+For Postman against a locally controlled provider setup, warm the
+[market collection](../docs/api/MarketCache.postman_collection.json)
+with `expectStale=false`. Keep the API running, simulate a sustained outage
+and rerun after five minutes with `expectStale=true` and `expectedStatus=200`.
+The four valid requests should return STALE with zero fresh seconds.
+Restore the provider and reset `expectStale=false` after the break or
+cooldown. A normal configured API can consume real quota. The debugger
+steps above run entirely on fixtures.
 
 ### Market DTO mapping (CG-006)
 

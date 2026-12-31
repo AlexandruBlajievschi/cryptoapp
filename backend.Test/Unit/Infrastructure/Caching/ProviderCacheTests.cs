@@ -25,6 +25,30 @@ public class ProviderCacheTests : IDisposable
     public void Dispose() => _memory.Dispose();
 
     [Fact]
+    public async Task NewerRetainedQuoteCannotBePromotedByOlderListing()
+    {
+        var clock = new backend.Test.TestDoubles.TestClock();
+        using var memory = new MemoryCache(new MemoryCacheOptions { Clock = clock });
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ProviderCache:CoinMarketCapStaleWindow"] = "00:00:20"
+        }).Build();
+        var cache = new ProviderCache(memory, settings, clock);
+        var original = clock.UtcNow;
+        cache.Set(Provider.CoinMarketCap, "coin:1", "newer", original.AddSeconds(5));
+        clock.Advance(5);
+        var result = cache.Set(Provider.CoinMarketCap, "coin:1", "older", original.AddMinutes(5),
+            value => value == "newer" ? original : original.AddMinutes(-1));
+        Assert.Equal("older", result.Value);
+        Assert.Equal("newer", cache.GetRetainedMarketData<string>("coin:1")?.Value);
+        await Assert.ThrowsAsync<MarketDataProviderTimeoutException>(() => cache.GetAsync<string>(
+            Provider.CoinMarketCap, "coin:1", () => throw new MarketDataProviderTimeoutException(
+                "timeout", new TimeoutException()), default));
+        clock.Advance(20);
+        Assert.Null(cache.GetRetainedMarketData<string>("coin:1"));
+    }
+
+    [Fact]
     public async Task ProvidersKeepSeparateValuesForTheSameKey()
     {
         Task<CacheResult<string>?> Read(Provider provider) =>

@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "CryptoGuide CG-037 market caching",
+    "name": "CryptoGuide market caching and stale display",
     "description": "Run in order after restarting the API. The first listing supplies the coin ID. Both detail requests should be cache hits. Use expectedStatus 503 only during provider cooldown.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -8,6 +8,10 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:5123"
+    },
+    {
+      "key": "expectStale",
+      "value": "false"
     },
     {
       "key": "expectedStatus",
@@ -29,7 +33,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/market/coins?page=1&limit=50"
+        "url": "{{baseUrl}}/api/market/coins?page=1&limit=50&allowStale={{expectStale}}"
       },
       "event": [
         {
@@ -61,6 +65,11 @@
               "    return;",
               "  }",
               "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  if (String(pm.variables.get(\"expectStale\")) === \"true\") {",
+              "    pm.expect(headers.get(\"X-Cache\")).to.eql(\"STALE\");",
+              "    pm.expect(headers.get(\"X-Cache-Expires-In\")).to.eql(\"0\");",
+              "    return;",
+              "  }",
               "  pm.expect(ttl).to.be.within(1, 300);",
               "  pm.expect(headers.get(\"X-Cache\")).to.be.oneOf([\"MISS\", \"HIT\"]);",
               "  pm.variables.set(\"listingTtl\", ttl);",
@@ -80,7 +89,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/market/coins?limit=50&page=1"
+        "url": "{{baseUrl}}/api/market/coins?limit=50&page=1&allowStale={{expectStale}}"
       },
       "event": [
         {
@@ -107,6 +116,11 @@
               "    return;",
               "  }",
               "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  if (String(pm.variables.get(\"expectStale\")) === \"true\") {",
+              "    pm.expect(headers.get(\"X-Cache\")).to.eql(\"STALE\");",
+              "    pm.expect(headers.get(\"X-Cache-Expires-In\")).to.eql(\"0\");",
+              "    return;",
+              "  }",
               "  pm.expect(ttl).to.be.within(1, 300);",
               "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
               "  const previous = pm.variables.get(\"listingTtl\");",
@@ -127,7 +141,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/market/coins/{{listedCoinId}}"
+        "url": "{{baseUrl}}/api/market/coins/{{listedCoinId}}?allowStale={{expectStale}}"
       },
       "event": [
         {
@@ -155,6 +169,11 @@
               "    return;",
               "  }",
               "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  if (String(pm.variables.get(\"expectStale\")) === \"true\") {",
+              "    pm.expect(headers.get(\"X-Cache\")).to.eql(\"STALE\");",
+              "    pm.expect(headers.get(\"X-Cache-Expires-In\")).to.eql(\"0\");",
+              "    return;",
+              "  }",
               "  pm.expect(ttl).to.be.within(1, 300);",
               "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
               "  pm.variables.set(\"detailTtl\", ttl);",
@@ -174,7 +193,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/market/coins/{{listedCoinId}}"
+        "url": "{{baseUrl}}/api/market/coins/{{listedCoinId}}?allowStale={{expectStale}}"
       },
       "event": [
         {
@@ -201,6 +220,11 @@
               "    return;",
               "  }",
               "  const ttl = Number(headers.get(\"X-Cache-Expires-In\"));",
+              "  if (String(pm.variables.get(\"expectStale\")) === \"true\") {",
+              "    pm.expect(headers.get(\"X-Cache\")).to.eql(\"STALE\");",
+              "    pm.expect(headers.get(\"X-Cache-Expires-In\")).to.eql(\"0\");",
+              "    return;",
+              "  }",
               "  pm.expect(ttl).to.be.within(1, 300);",
               "  pm.expect(headers.get(\"X-Cache\")).to.eql(\"HIT\");",
               "  const previous = pm.variables.get(\"detailTtl\");",

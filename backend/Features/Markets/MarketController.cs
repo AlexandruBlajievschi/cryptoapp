@@ -33,7 +33,8 @@ public class MarketController : BaseApiController
     }
 
     [HttpGet("coins")]
-    public async Task<IActionResult> GetCoins(CancellationToken cancellationToken, [FromQuery] GetMarketCoinsRequest getMarketCoinsRequest)
+    public async Task<IActionResult> GetCoins(CancellationToken cancellationToken,
+        [FromQuery] GetMarketCoinsRequest getMarketCoinsRequest, [FromQuery] bool allowStale = false)
     {
         int page = getMarketCoinsRequest.Page;
         int limit = getMarketCoinsRequest.Limit;
@@ -43,14 +44,14 @@ public class MarketController : BaseApiController
         {
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
-        var coins = await _marketService.GetCoinsAsync(cancellationToken, page, limit);
+        var coins = await _marketService.GetCoinsAsync(cancellationToken, page, limit, allowStale);
 
         return MarketResponse(coins);
     }
 
     [HttpGet("coins/{id:int}")]
     public async Task<IActionResult> GetCoinById(
-        [FromRoute] GetMarketCoinRequest request, CancellationToken cancellationToken)
+        [FromRoute] GetMarketCoinRequest request, CancellationToken cancellationToken, [FromQuery] bool allowStale = false)
     {
         var validationResult = await _coinValidationRules.ValidateAsync(request, cancellationToken);
 
@@ -59,7 +60,7 @@ public class MarketController : BaseApiController
             return ValidationProblem(new ValidationProblemDetails(validationResult.ToDictionary()));
         }
 
-        var coin = await _marketService.GetCoinByIdAsync(cancellationToken, request.Id);
+        var coin = await _marketService.GetCoinForDisplayAsync(cancellationToken, request.Id, allowStale);
 
         if (coin is null)
         {
@@ -74,7 +75,7 @@ public class MarketController : BaseApiController
         if (result.ExpiresAt is DateTimeOffset expiresAt)
         {
             var seconds = Math.Max(0, Math.Ceiling((expiresAt - _clock.GetUtcNow()).TotalSeconds));
-            Response.Headers["X-Cache"] = result.IsHit ? "HIT" : "MISS";
+            Response.Headers["X-Cache"] = result.Status.ToString().ToUpperInvariant();
             Response.Headers["X-Cache-Expires-In"] = seconds.ToString(CultureInfo.InvariantCulture);
         }
 
