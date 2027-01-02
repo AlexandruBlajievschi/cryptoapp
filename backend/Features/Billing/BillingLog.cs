@@ -24,6 +24,16 @@ internal static class BillingLog
             "CancelAtPeriodEnd={CancelAtPeriodEnd} Outcome={Outcome} TraceId={TraceId}",
             SafeStatus(previous), SafeStatus(current), cancelAtPeriodEnd, outcome, Activity.Current?.TraceId);
 
+    public static void Recovery(ILogger logger, string outcome, long remainingSeconds = 0) =>
+        logger.Log(outcome == "Started" ? LogLevel.Information : LogLevel.Warning,
+            new EventId(4008, "SubscriptionRecovery"),
+            "SubscriptionRecovery Outcome={Outcome} RemainingSeconds={RemainingSeconds}", outcome, remainingSeconds);
+
+    public static void Summary(ILogger logger, int updated, int unchanged, int failed, long started) =>
+        logger.Log(failed == 0 ? LogLevel.Information : LogLevel.Warning, new EventId(4008, "SubscriptionRecovery"),
+            "SubscriptionRecovery Checked={Checked} Updated={Updated} Unchanged={Unchanged} Failed={Failed} DurationMs={DurationMs}",
+            updated + unchanged + failed, updated, unchanged, failed, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
     private static string SafeStatus(string? status) => status switch
     {
         null => "None",

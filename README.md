@@ -272,6 +272,37 @@ FROM "ProcessedStripeEvents" ORDER BY "ProcessedAtUtc" DESC LIMIT 20;
    canceled row and a new active row with a different Stripe subscription ID.
 6. Restart the API and repeat both queries. The records should persist.
 
+## Missed subscription webhooks (CG-041.1)
+
+For a repeatable local check, run Docker and
+`dotnet test backend.Test/backend.Test.csproj -c Release --filter FullyQualifiedName~SubscriptionReconciliationTests`.
+This uses isolated PostgreSQL databases, fake Stripe responses and a controlled clock.
+It covers missed changes, account isolation, simultaneous webhooks, provider failures
+and recovery without editing development rows.
+
+The following optional manual checks require authorized sandbox access and a
+disposable account. They change test subscriptions. Starting the API with
+recovery enabled makes read-only Stripe requests for known subscriptions.
+
+1. Follow the [webhook checks](#stripe-webhooks-cg-031) through the first active
+   subscription. Confirm `GET /api/billing/entitlements` returns Premium and that
+   this account has only one active subscription.
+2. Stop the listener and API. In the Stripe sandbox schedule cancellation at
+   period end. Keep PostgreSQL running. Start the API alone with
+   `dotnet run --project backend`. Leave forwarding off and do not replay events.
+3. Look for `SubscriptionRecovery` and a successful summary in the API logs.
+   Check entitlements again and reload Premium. Expect Premium with the scheduled
+   end date. Allow for the [scan duration](backend/README.md#subscription-recovery-cg-0411).
+4. With forwarding still off, cancel immediately in the sandbox. Leave the API
+   running for the next pass. Expect Free on reload and 403 from the development
+   Premium check. Lessons and transaction history should remain available.
+5. If the result stays stale, compare the signed-in account, stored subscription
+   and sandbox state privately using the read-only queries above. Follow the
+   backend troubleshooting guide below before restarting normal forwarding.
+   A missing initial subscription needs verified webhook delivery.
+
+See [recovery timing and failure diagnosis](backend/README.md#subscription-recovery-cg-0411).
+
 ## Stripe Customer Portal (CG-035)
 
 These manual checks create sandbox sessions and change test subscriptions.

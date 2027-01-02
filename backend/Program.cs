@@ -51,6 +51,22 @@ builder.Services.AddSingleton<StripeSubscriptionClient>();
 builder.Services.AddSingleton<StripeWebhookVerifier>();
 builder.Services.AddSingleton<IStripeCheckoutClient, StripeCheckoutClient>();
 builder.Services.AddScoped<BillingService>();
+builder.Services.AddKeyedSingleton<StripeSubscriptionClient>("recovery", (sp, _) =>
+{
+    var client = new Stripe.StripeClient(sp.GetRequiredService<IOptions<StripeOptions>>().Value.SecretKey,
+        httpClient: new Stripe.SystemNetHttpClient(maxNetworkRetries: 0));
+    return new StripeSubscriptionClient(new Stripe.SubscriptionService(client),
+        sp.GetRequiredService<ILogger<StripeSubscriptionClient>>());
+});
+builder.Services.AddScoped<SubscriptionSynchronizer>();
+builder.Services.AddScoped<SubscriptionReconciliationService>();
+builder.Services.AddOptions<SubscriptionReconciliationOptions>()
+    .BindConfiguration("SubscriptionReconciliation")
+    .Validate(o => o.Interval >= TimeSpan.FromMinutes(1) && o.Interval <= TimeSpan.FromDays(1)
+        && o.BatchSize is >= 1 and <= 100 && o.Spacing >= TimeSpan.FromSeconds(1)
+        && o.Spacing <= TimeSpan.FromMinutes(1), "Invalid subscription reconciliation settings.")
+    .ValidateOnStart();
+builder.Services.AddHostedService<SubscriptionReconciliationWorker>();
 builder.Services.AddScoped<IAuthorizationHandler, PremiumAuthorizationHandler>();
 builder.Services.AddAuthorizationBuilder().AddPolicy(PremiumRequirement.Policy, policy =>
     policy.RequireAuthenticatedUser().AddRequirements(new PremiumRequirement()));
@@ -169,4 +185,3 @@ app.MapControllers();
 
 app.Run();
 public partial class Program { }
-

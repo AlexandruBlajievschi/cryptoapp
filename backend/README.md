@@ -1101,8 +1101,8 @@ For repeated failures, check the 4005 entries for `CheckoutCreate`,
 access, verify the account, creation window, session status and webhook
 delivery history privately. Escalate ambiguous or paginated results for
 review before attempting repair. Do not clear the attempt or grant access
-manually. This lookup runs only on Checkout retries. It does not repair
-missed subscription webhooks in the background.
+manually. This lookup runs only on Checkout retries. A separate
+[background worker](#subscription-recovery-cg-0411) repairs known subscriptions.
 
 Any subscription other than `canceled` or `incomplete_expired` returns 409,
 including an active subscription scheduled to end and a past-due subscription.
@@ -1131,10 +1131,11 @@ their own traces. The logs intentionally omit account and payment identifiers.
 | 4005 `ProviderOperation` | One Stripe.net operation, including SDK retries and response validation. Look for `CheckoutCreate`, `CheckoutGet`, `CheckoutList`, `PortalCreate` or `SubscriptionGet`, elapsed `DurationMs`, final `Outcome` and `StatusCode` when available. |
 | 4006 `BillingWebhook` | One webhook processing outcome. Only verified, supported events include an event type. |
 | 4007 `SubscriptionSync` | A committed subscription write. Compare previous and current statuses, the current scheduled cancellation flag and `Created`, `Updated` or `Unchanged`. Unrecognized statuses appear as `Unknown`. |
+| 4008 `SubscriptionRecovery` | Pass start, safe failure category or completion counts and elapsed time. |
 
 A final 429 appears as `RateLimited`. A recovered intermediate 429 can be
 invisible because [Stripe.net retries internally](https://github.com/stripe/stripe-dotnet#automatic-retries).
-Portal creation still uses zero SDK retries. All five operations keep their
+Portal creation and recovery lookups use zero SDK retries. All five operations keep their
 six-second cancellation budget. Caller cancellation is separate from timeout.
 Do not add operation counts to the market HTTP attempt count.
 
@@ -1175,6 +1176,55 @@ In the debugger, inspect the recording loggers' `Events` collections.
 - In `FailedLookupAndFailedSave_LeaveEventRetryable`, expect provider and
   persistence failures with no sync. After recovery the same event produces
   one committed creation and one processed delivery.
+
+## Subscription recovery (CG-041.1)
+
+The API starts a recovery worker after startup migrations. One instance holds
+a PostgreSQL advisory lock on a dedicated session between passes. Other instances
+check for leadership each interval. Recovery reads known subscriptions by ID,
+including expired active rows and failed payments. It skips terminal `canceled`
+and `incomplete_expired` rows. The worker never creates or cancels subscriptions,
+inserts webhook events or discovers purchases missing from the database.
+
+Each sandbox GET uses the same transaction lock and identity, customer, account,
+product and price checks as a webhook. An unchanged recovery leaves the row alone.
+Entitlements and protected requests continue to read PostgreSQL locally. Reload
+the UI to see a change after synchronization.
+
+| SubscriptionReconciliation setting | Default | Effect |
+| --- | --- | --- |
+| Enabled | true | Set `SubscriptionReconciliation__Enabled=false` to disable scheduled reads before starting the API. |
+| Interval | 00:05:00 | Wait after a completed pass or worker failure. The first pass starts immediately. |
+| BatchSize | 20 | Rows per database page. Continue to the end of the scan. |
+| Spacing | 00:00:01 | Minimum pause between sequential lookups in a pass. |
+
+With healthy dependencies, budget 10 seconds per row including lock acquisition
+and the 6-second Stripe timeout, plus spacing and database paging overhead.
+For N eligible rows at startup allow up to `10N + max(N-1, 0)` seconds plus
+overhead. For a missed change during a running pass allow the rest of that pass,
+the interval and one full pass. With 20 rows taking at most a second each,
+the startup scan takes up to 39 seconds plus overhead. A stable 20-row scan
+revisits each row in about 5 minutes 40 seconds or less under those conditions.
+Timeouts, throttling, failed verification or unavailable dependencies delay repair.
+
+Inspect event 4008 for `Checked`, `Updated`, `Unchanged`, `Failed` and `DurationMs`.
+Check 4005 for the HTTP outcome and 4007 for committed changes. If a plan stays stale,
+check the following before any manual intervention.
+
+- No start or zero checks — confirm the worker is enabled, inspect the leader's
+  logs and verify that the subscription exists locally. Check initial webhook delivery.
+- `ValidationFailed` — privately compare the account metadata, ownership and
+  configured sandbox product and price. Keep identifiers out of logs.
+- `RateLimited` — wait for `RemainingSeconds`. The worker respects Retry-After
+  and applies exponential backoff with jitter. Each row gets one attempt per pass.
+- `AuthenticationFailed` stops the pass. Check sandbox configuration privately.
+  For `ProviderFailed` or `Timeout`, check connectivity and the sandbox response.
+  A missing subscription or invalid payload cannot prove cancellation.
+- `PersistenceFailed` or `PassFailed` — check PostgreSQL availability, migrations
+  and worker health. The next pass retries eligible rows. Failed checks preserve
+  verified state and never extend expiry. Avoid editing rows or granting access manually.
+
+See the [manual and automated checks](../README.md#missed-subscription-webhooks-cg-0411).
 
 ## Subscription webhooks (CG-031)
 
@@ -1225,7 +1275,7 @@ no-store`. The server ignores query overrides and uses only the signed-in ID.
 {"data":{"isPremium":false,"plan":"Free","currentPeriodEndUtc":null,"cancelAtPeriodEnd":false,"canManageBilling":false}}
 ```
 
-`BillingService.GetEntitlementsAsync` reads local webhook-synchronized subscriptions on each
+`BillingService.GetEntitlementsAsync` reads local subscriptions synchronized by webhooks and recovery on each
 request. Only the configured Premium price qualifies. Among qualifying rows,
 the latest end wins, preferring renewal over scheduled cancellation on ties.
 Premium responses use `isPremium: true`, plan `Premium`, the UTC end and the

@@ -41,6 +41,8 @@ internal sealed class ProviderEventFormatter : ITextFormatter
             (4005, "ProviderOperation") => source == typeof(StripeCheckoutClient).FullName ||
                 source == typeof(StripePortalClient).FullName || source == typeof(StripeSubscriptionClient).FullName,
             (4006, "BillingWebhook") => source == typeof(BillingService).FullName || source == typeof(BillingController).FullName,
+            (4008, "SubscriptionRecovery") => source == typeof(SubscriptionReconciliationService).FullName ||
+                source == typeof(SubscriptionReconciliationWorker).FullName,
             (4007, "SubscriptionSync") => source == typeof(BillingService).FullName,
             _ => false
         };
@@ -76,7 +78,7 @@ internal sealed class ProviderEventFormatter : ITextFormatter
         "Provider" => value is "CoinMarketCap" or "AlternativeMe" or "Stripe",
         "Operation" => value is "Listings" or "Quote" or "Sentiment" or "CheckoutCreate" or "CheckoutGet" or "CheckoutList"
             or "PortalCreate" or "SubscriptionGet",
-        "Attempt" => value is int,
+        "Attempt" or "Checked" or "Updated" or "Unchanged" or "Failed" => value is int,
         "StatusCode" => value is int or null,
         "DurationMs" => value is double duration && double.IsFinite(duration),
         "RemainingSeconds" => value is long,
@@ -88,7 +90,7 @@ internal sealed class ProviderEventFormatter : ITextFormatter
         "Outcome" => value is "Success" or "TransportFailure" or "RateLimited" or "HttpFailure"
             or "Cancelled" or "Timeout" or "InvalidResponse" or "UnexpectedFailure" or "Rejected"
             or "Ignored" or "Duplicate" or "Processed" or "ValidationFailed" or "ProviderFailed"
-            or "PersistenceFailed" or "Created" or "Updated" or "Unchanged",
+            or "Started" or "PassFailed" or "AuthenticationFailed" or "PersistenceFailed" or "Created" or "Updated" or "Unchanged",
         "EventType" => value is null or "checkout.session.completed" or "invoice.paid" or "invoice.payment_failed"
             or "customer.subscription.created" or "customer.subscription.updated" or "customer.subscription.deleted",
         "PreviousStatus" or "CurrentStatus" => value is "None" or "Unknown" or "active" or "trialing"

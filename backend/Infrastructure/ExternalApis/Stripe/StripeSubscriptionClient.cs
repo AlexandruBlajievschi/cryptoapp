@@ -5,7 +5,12 @@ namespace backend.Infrastructure.ExternalApis.Stripe;
 public record SubscriptionState(string UserId, string CustomerId, string PriceId, string ProductId,
     string Status, DateTimeOffset PeriodEnd, bool CancelAtPeriodEnd);
 
-public sealed class SubscriptionUnavailableException : Exception;
+public sealed class SubscriptionUnavailableException(System.Net.HttpStatusCode? status = null,
+    TimeSpan? retryAfter = null) : Exception
+{
+    public System.Net.HttpStatusCode? Status { get; } = status;
+    public TimeSpan? RetryAfter { get; } = retryAfter;
+}
 
 public sealed class StripeSubscriptionClient(SubscriptionService subscriptions,
     ILogger<StripeSubscriptionClient> logger)
@@ -38,6 +43,13 @@ public sealed class StripeSubscriptionClient(SubscriptionService subscriptions,
         {
             operation.Failed(ex);
             ct.ThrowIfCancellationRequested();
+            if (ex is StripeException stripe)
+            {
+                var retry = stripe.StripeResponse?.Headers?.RetryAfter;
+                throw new SubscriptionUnavailableException(stripe.HttpStatusCode,
+                    retry?.Delta ?? retry?.Date - DateTimeOffset.UtcNow);
+            }
+            if (ex is HttpRequestException http) throw new SubscriptionUnavailableException(http.StatusCode);
             throw new SubscriptionUnavailableException();
         }
     }
