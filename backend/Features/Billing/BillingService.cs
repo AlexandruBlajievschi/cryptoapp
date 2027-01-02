@@ -62,11 +62,14 @@ public class BillingService(IStripeCheckoutClient stripe, StripePortalClient por
         return customer is null ? null : await portal.CreateAsync(customer, ct);
     }
 
+    private static readonly TimeSpan CheckoutRetryWindow = TimeSpan.FromHours(23);
+
     // A null URL means another subscription or an unconfirmed Checkout blocks purchase.
     public async Task<string?> StartCheckoutAsync(string userId, CancellationToken ct)
     {
         // Re-read under the same per-account lock after committing a new retry key.
         // Another API instance can finish the request between the two transactions.
+        var posted = false;
         while (true)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -78,6 +81,32 @@ public class BillingService(IStripeCheckoutClient stripe, StripePortalClient por
 
             var attempt = await db.CheckoutAttempts.SingleOrDefaultAsync(a => a.UserId == userId, ct);
             var now = clock.GetUtcNow();
+            if (attempt != null && attempt.SessionId is null)
+            {
+                var retryUntil = attempt.StartedAtUtc + CheckoutRetryWindow;
+                if (now < retryUntil)
+                {
+                    if (posted) return null;
+                    var created = await stripe.CreateAsync(userId, attempt.IdempotencyKey.ToString("N"), ct);
+                    attempt.SessionId = created.Id;
+                    posted = true;
+                }
+                else
+                {
+                    // A pruned key could create a second session. Resolve the original attempt first.
+                    attempt.SessionId = await stripe.FindSessionIdAsync(userId, attempt.StartedAtUtc, retryUntil, ct);
+                }
+
+                if (attempt.SessionId != null)
+                {
+                    // A replayed POST can say "open" after completion. Keep the ID even if GET fails.
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    db.Entry(attempt).State = EntityState.Detached;
+                    continue;
+                }
+            }
+
             if (attempt?.SessionId is { } id)
             {
                 var current = await stripe.GetAsync(id, userId, ct);
@@ -89,14 +118,7 @@ public class BillingService(IStripeCheckoutClient stripe, StripePortalClient por
                         (s.Status == "canceled" || s.Status == "incomplete_expired"), ct)))
                     return null;
             }
-            else if (attempt != null && attempt.StartedAtUtc > now.AddMinutes(-15))
-            {
-                var created = await stripe.CreateAsync(userId, attempt.IdempotencyKey.ToString("N"), ct);
-                attempt.SessionId = created.Id;
-                await db.SaveChangesAsync(ct);
-                await transaction.CommitAsync(ct);
-                return created.Url;
-            }
+            if (posted) return null;
 
             // Reserve a fresh key before the Stripe POST so a lost response can be retried.
             if (attempt is null)

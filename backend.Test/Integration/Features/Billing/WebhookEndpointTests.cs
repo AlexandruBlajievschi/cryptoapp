@@ -14,6 +14,7 @@ using backend.Infrastructure.Persistence;
 using backend.Test.TestDoubles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Stripe;
 using static backend.Test.TestDoubles.StripeWebhook;
 
@@ -216,6 +217,28 @@ public class WebhookEndpointTests(PostgreSqlFixture database) : IClassFixture<Po
         Assert.Equal(Webhooks.Last().Fields["TraceId"], _operations.Events.Last().Fields["TraceId"]);
         _log.AssertExcludes("alice", "cus_1", "sub_1", "price_fake", "evt_", "userId");
         _operations.AssertExcludes("alice", "cus_1", "sub_1", "price_fake", "sk_test_fake");
+    }
+
+    [Fact]
+    public async Task PostgreSqlRejectsDuplicateEventIdEvenWithoutWebhookHandler()
+    {
+        await using var factory = await Factory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.ProcessedStripeEvents.Add(new()
+        {
+            EventId = "evt_duplicate", EventType = "invoice.paid", ProcessedAtUtc = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        db.ProcessedStripeEvents.Add(new()
+        {
+            EventId = "evt_duplicate", EventType = "invoice.payment_failed", ProcessedAtUtc = DateTimeOffset.UtcNow
+        });
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        var postgres = Assert.IsType<PostgresException>(error.InnerException);
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
+        Assert.Equal("PK_ProcessedStripeEvents", postgres.ConstraintName);
     }
 
     [Fact]

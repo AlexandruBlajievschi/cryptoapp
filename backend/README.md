@@ -1072,9 +1072,37 @@ The server sets both return URLs from `Stripe__FrontendOrigin` (default
 
 CG-031 serializes Checkout by account with a PostgreSQL advisory lock.
 `CheckoutAttempts` stores the latest session ID and creation key per user.
-The key is committed before the Stripe POST and reused for 15 minutes after
-an uncertain response. Open sessions are reused and expired sessions replaced.
-The database preserves this state across restarts. Session URLs stay out of storage.
+The database preserves attempts across restarts. Session URLs stay out of storage.
+
+### Checkout recovery (CG-041)
+
+The API commits a random key before the Stripe POST. If the response is lost,
+another click reuses that key for **less than 23 hours from reservation**.
+Retries never restart the clock. This leaves an hour of margin before
+[Stripe can prune keys](https://docs.stripe.com/api/idempotent_requests).
+Stripe can replay even a 500 or the original open-session response. The API
+saves a returned ID and retrieves current status before redirecting. If that
+GET fails, the next click only needs the ID. Each request issues at most one
+Checkout creation operation, including when a replay reveals an expired
+session. In that case retry once to replace the confirmed expired session.
+
+At 23 hours or later, if there is still no ID, a user retry triggers one
+[session list request](https://docs.stripe.com/api/checkout/sessions/list)
+covering the original 23-hour interval with five minutes of clock tolerance
+on each side. Keep the API clock synchronized and use the same sandbox.
+The backend filters by subscription mode and the signed-in user's reference.
+One match is saved and checked by ID. A complete result with no match permits
+a new key, including after a cached 500. Multiple matches, invalid results
+or more than one page (100 sessions across the sandbox) block creation with
+502. A transient lookup failure returns 503 and retains the attempt.
+
+For repeated failures, check the 4005 entries for `CheckoutCreate`,
+`CheckoutList` and `CheckoutGet` in the request trace. With authorized sandbox
+access, verify the account, creation window, session status and webhook
+delivery history privately. Escalate ambiguous or paginated results for
+review before attempting repair. Do not clear the attempt or grant access
+manually. This lookup runs only on Checkout retries. It does not repair
+missed subscription webhooks in the background.
 
 Any subscription other than `canceled` or `incomplete_expired` returns 409,
 including an active subscription scheduled to end and a past-due subscription.
@@ -1100,13 +1128,13 @@ their own traces. The logs intentionally omit account and payment identifiers.
 
 | Event | Meaning |
 | --- | --- |
-| 4005 `ProviderOperation` | One Stripe.net operation, including SDK retries and response validation. Look for `CheckoutCreate`, `CheckoutGet`, `PortalCreate` or `SubscriptionGet`, elapsed `DurationMs`, final `Outcome` and `StatusCode` when available. |
+| 4005 `ProviderOperation` | One Stripe.net operation, including SDK retries and response validation. Look for `CheckoutCreate`, `CheckoutGet`, `CheckoutList`, `PortalCreate` or `SubscriptionGet`, elapsed `DurationMs`, final `Outcome` and `StatusCode` when available. |
 | 4006 `BillingWebhook` | One webhook processing outcome. Only verified, supported events include an event type. |
 | 4007 `SubscriptionSync` | A committed subscription write. Compare previous and current statuses, the current scheduled cancellation flag and `Created`, `Updated` or `Unchanged`. Unrecognized statuses appear as `Unknown`. |
 
 A final 429 appears as `RateLimited`. A recovered intermediate 429 can be
 invisible because [Stripe.net retries internally](https://github.com/stripe/stripe-dotnet#automatic-retries).
-Portal creation still uses zero SDK retries. All four operations keep their
+Portal creation still uses zero SDK retries. All five operations keep their
 six-second cancellation budget. Caller cancellation is separate from timeout.
 Do not add operation counts to the market HTTP attempt count.
 

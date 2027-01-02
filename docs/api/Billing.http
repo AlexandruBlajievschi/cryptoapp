@@ -55,6 +55,8 @@ RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}
 
 ### 9. Creates a sandbox session. No body. Expect 200 with data.checkoutUrl.
 # Repeat while open for the same URL. Expect 409 after completion, even across restarts.
+# After a 503, retry as the same user. At 23 hours an unresolved attempt requires a
+# complete Stripe lookup. A 502 for ambiguous history requires investigation before retry.
 # Repeat after confirmed immediate cancellation for a new URL if no other subscription blocks it.
 POST {{backend_HostAddress}}/api/billing/checkout
 RequestVerificationToken: {{billingToken.response.body.$.data.requestToken}}

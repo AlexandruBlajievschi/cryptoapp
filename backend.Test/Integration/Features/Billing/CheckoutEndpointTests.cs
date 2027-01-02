@@ -16,6 +16,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
 {
     private const string Url = "/api/billing/checkout";
     private readonly StripeHandler _stripe = new();
+    private readonly FixedClock _clock = new();
 
     private Task<ApiWebApplicationFactory> Factory() => database.CreateFactoryAsync(services =>
     {
@@ -23,7 +24,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
             httpClient: new SystemNetHttpClient(new HttpClient(_stripe), maxNetworkRetries: 0));
         services.AddSingleton(new SessionService(client));
         services.AddSingleton(new SubscriptionService(client));
-        services.AddSingleton<TimeProvider>(new FixedClock());
+        services.AddSingleton<TimeProvider>(_clock);
     });
 
     private static async Task Token(HttpClient client)
@@ -128,6 +129,89 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.Single(_stripe.Keys.Distinct());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    [InlineData(1379)]
+    public async Task LostResponseRecoversOriginalSessionAfterRestart(int minutes)
+    {
+        await using var factory = await Factory();
+        using var first = ApiWebApplicationFactory.CreateApiClient(factory);
+        const string email = "lost@example.test";
+        await Login(first, email);
+        _stripe.LoseResponse = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await first.PostAsync(Url, null)).StatusCode);
+
+        _clock.Advance(TimeSpan.FromMinutes(minutes));
+        await using var restarted = factory.WithWebHostBuilder(_ => { });
+        using var client = ApiWebApplicationFactory.CreateApiClient(restarted);
+        await Login(client, email, register: false);
+        Assert.Equal("https://checkout.stripe.com/c/pay/cs_test_1", await Checkout(client));
+        Assert.Equal(2, _stripe.Keys.Count);
+        Assert.Single(_stripe.Keys.Distinct());
+    }
+
+    [Theory]
+    [InlineData(20, "complete")]
+    [InlineData(1380, "complete")]
+    [InlineData(1441, "open")]
+    [InlineData(1441, "expired")]
+    public async Task RecoveryChecksCurrentSessionBeforeAllowingPurchase(int minutes, string status)
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        _stripe.LoseResponse = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync(Url, null)).StatusCode);
+        _stripe.Status = status;
+        _clock.Advance(TimeSpan.FromMinutes(minutes));
+
+        if (status == "complete")
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
+        else
+            Assert.EndsWith(status == "expired" ? "cs_test_2" : "cs_test_1", await Checkout(client));
+        Assert.Equal(minutes >= 1380 ? 1 : 0, _stripe.ListCalls);
+        Assert.Equal(status == "expired" ? 2 : 1, _stripe.Keys.Distinct().Count());
+        await AssertAccess(client, false);
+    }
+
+    [Fact]
+    public async Task FailedStatusCheckKeepsSessionIdAcrossRetryWindow()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        _stripe.FailGet = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync(Url, null)).StatusCode);
+        _clock.Advance(TimeSpan.FromHours(24));
+        _stripe.FailGet = false;
+        Assert.EndsWith("cs_test_1", await Checkout(client));
+        Assert.Single(_stripe.Keys);
+        Assert.Equal(0, _stripe.ListCalls);
+    }
+
+    [Fact]
+    public async Task CachedServerErrorRequiresCompleteLookupBeforeNewKey()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        _stripe.Failure = 500;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync(Url, null)).StatusCode);
+        _clock.Advance(TimeSpan.FromHours(22));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync(Url, null)).StatusCode);
+        Assert.Single(_stripe.Keys.Distinct());
+        _clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync(Url, null)).StatusCode);
+        _stripe.Failure = null;
+        _stripe.HasMore = true;
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.PostAsync(Url, null)).StatusCode);
+        Assert.Equal(2, _stripe.Keys.Count);
+        _stripe.HasMore = false;
+        await Checkout(client);
+        Assert.Equal(2, _stripe.Keys.Distinct().Count());
+    }
+
     private const string Entitlements = "/api/billing/entitlements";
     private const string PremiumCheck = "/api/billing/premium-check";
 
@@ -151,7 +235,9 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(1850000000);
+        private DateTimeOffset _now = DateTimeOffset.FromUnixTimeSeconds(1850000000);
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan duration) => _now += duration;
     }
 
     [Fact]
@@ -230,6 +316,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         Assert.NotEqual(first, await Checkout(client));
         Assert.Equal(2, _stripe.Keys.Distinct().Count());
         _stripe.SubscriptionId = "sub_new";
+        _stripe.Status = "complete";
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(Url, null)).StatusCode);
         _stripe.SubscriptionStatus = "active";
         await DeliverSubscription(client, "created");
@@ -341,6 +428,71 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
     }
 
     [Fact]
+    public async Task ConcurrentLateUpdateAndDeletionPreserveOnlyOtherValidSubscription()
+    {
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        await Checkout(client);
+        await DeliverSubscription(client, "created");
+        _stripe.SubscriptionId = "sub_second";
+        await DeliverSubscription(client, "created");
+        _stripe.SubscriptionStatus = "canceled";
+        var late = StripeWebhook.Body("customer.subscription.updated", new { id = "sub_second", status = "active" });
+        var deleted = StripeWebhook.Body("customer.subscription.deleted", new { id = "sub_second" });
+        var results = await Task.WhenAll(StripeWebhook.Post(client, late), StripeWebhook.Post(client, deleted));
+        Assert.All(results, result => Assert.Equal(HttpStatusCode.OK, result));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(4, await db.ProcessedStripeEvents.CountAsync());
+        Assert.Equal("canceled", (await db.BillingSubscriptions.SingleAsync(s => s.StripeSubscriptionId == "sub_second")).Status);
+        await AssertAccess(client, true);
+
+        _stripe.SubscriptionId = "sub_original";
+        await DeliverSubscription(client, "deleted");
+        await AssertAccess(client, false);
+    }
+
+    [Theory]
+    [InlineData(429)]
+    [InlineData(500)]
+    [InlineData(200)] // Malformed subscription
+    [InlineData(408)] // Simulated transport timeout
+    public async Task FailedCancellationLookupPreservesAccessUntilExpiryAndAllowsReplay(int failure)
+    {
+        // Sign in one minute before expiry so the Identity cookie remains valid.
+        _clock.Advance(TimeSpan.FromSeconds(1900000000 - 1850000000 - 60));
+        await using var factory = await Factory();
+        using var client = ApiWebApplicationFactory.CreateApiClient(factory);
+        await Login(client);
+        await Checkout(client);
+        await DeliverSubscription(client, "created");
+        _stripe.SubscriptionStatus = "canceled";
+        _stripe.Failure = failure;
+        var body = StripeWebhook.Body("customer.subscription.deleted", new { id = _stripe.SubscriptionId });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StripeWebhook.Post(client, body));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var subscriptions = db.BillingSubscriptions.AsNoTracking();
+        Assert.Equal("active", (await subscriptions.SingleAsync()).Status);
+        Assert.Equal(1, await db.ProcessedStripeEvents.CountAsync());
+        var calls = _stripe.Calls;
+        await AssertAccess(client, true);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await AssertAccess(client, false);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/watchlists")).StatusCode);
+        Assert.Equal(calls, _stripe.Calls);
+
+        _stripe.Failure = null;
+        Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, body));
+        Assert.Equal(HttpStatusCode.OK, await StripeWebhook.Post(client, body));
+        Assert.Equal(calls + 1, _stripe.Calls);
+        Assert.Equal("canceled", (await subscriptions.SingleAsync()).Status);
+        Assert.Equal(2, await db.ProcessedStripeEvents.CountAsync());
+        await AssertAccess(client, false);
+    }
+
+    [Fact]
     public async Task LatePaidInvoiceCannotRestoreCanceledAccess()
     {
         await using var factory = await Factory();
@@ -422,6 +574,11 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
         public bool CancelAtPeriodEnd;
         public long? CancelAt;
         public int? Failure;
+        public bool LoseResponse;
+        public bool FailGet;
+        public int ListCalls;
+        public bool HasMore;
+        private readonly Dictionary<string, string> _sessions = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -433,6 +590,7 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
                 Body = await request.Content!.ReadAsStringAsync(ct);
                 await Task.Delay(20, ct);
             }
+            if (Failure == 408 || (!create && FailGet)) throw new TimeoutException();
             if (Failure is int failure)
                 return new((HttpStatusCode)failure)
                 {
@@ -451,7 +609,37 @@ public class CheckoutEndpointTests(PostgreSqlFixture database) : IClassFixture<P
                             price = new { id = "price_fake", product = "prod_fake" } } } }
                     })
                 };
-            var id = create ? $"cs_test_{Keys.Count}" : request.RequestUri!.Segments.Last();
+            if (!create && request.RequestUri.AbsolutePath == "/v1/checkout/sessions")
+            {
+                ListCalls++;
+                var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
+                Assert.Equal("1849999700", query["created[gte]"].ToString());
+                Assert.Equal("1850083100", query["created[lte]"].ToString());
+                var owner = QueryHelpers.ParseQuery(Body)["client_reference_id"].ToString();
+                var data = _sessions.Values.Select(sessionId => new
+                {
+                    id = sessionId, mode = "subscription", client_reference_id = owner
+                }).Append(new { id = "cs_other", mode = "subscription", client_reference_id = "other" });
+                return new(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { @object = "list", has_more = HasMore, data })
+                };
+            }
+            var id = request.RequestUri!.Segments.Last();
+            if (create)
+            {
+                var key = request.Headers.GetValues("Idempotency-Key").Single();
+                if (!_sessions.TryGetValue(key, out id))
+                {
+                    _sessions[key] = id = $"cs_test_{_sessions.Count + 1}";
+                    Status = "open";
+                }
+                if (LoseResponse)
+                {
+                    LoseResponse = false;
+                    throw new HttpRequestException("Simulated lost response");
+                }
+            }
             var status = create ? "open" : Status;
             return new(HttpStatusCode.OK)
             {

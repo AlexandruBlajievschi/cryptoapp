@@ -74,7 +74,7 @@ internal sealed class ProviderEventFormatter : ITextFormatter
     private static bool AllowedField(string key, object? value) => key switch
     {
         "Provider" => value is "CoinMarketCap" or "AlternativeMe" or "Stripe",
-        "Operation" => value is "Listings" or "Quote" or "Sentiment" or "CheckoutCreate" or "CheckoutGet"
+        "Operation" => value is "Listings" or "Quote" or "Sentiment" or "CheckoutCreate" or "CheckoutGet" or "CheckoutList"
             or "PortalCreate" or "SubscriptionGet",
         "Attempt" => value is int,
         "StatusCode" => value is int or null,

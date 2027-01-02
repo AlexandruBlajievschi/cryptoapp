@@ -219,7 +219,20 @@ the backend. Keep the Premium page's USD 4.99 monthly copy aligned with the sand
    including after restarting the API and signing back in.
 
 See [Billing.http](docs/api/Billing.http) for API checks and
-[the backend guide](backend/README.md#hosted-checkout-cg-030) for retry behavior.
+[Checkout recovery](backend/README.md#checkout-recovery-cg-041) for retry behavior.
+
+To reproduce a lost response without contacting Stripe, start Docker and run
+`dotnet test backend.Test/backend.Test.csproj -c Release --filter FullyQualifiedName~CheckoutEndpointTests`.
+In the debugger, follow `LostResponseRecoversOriginalSessionAfterRestart`
+with the 20-minute case. The first request returns 503 after fake Stripe
+creates a session. The restarted API must return the original URL with only
+one distinct key. At 23 hours, `CachedServerErrorRequiresCompleteLookupBeforeNewKey`
+checks that an incomplete lookup prevents a replacement.
+
+In `FailedCancellationLookupPreservesAccessUntilExpiryAndAllowsReplay`,
+inspect the signed delivery returning 503. Check that the plan stays Premium
+until expiry, then becomes Free while `GET /api/watchlists` still returns 200.
+Successful redelivery and its duplicate should produce one cancellation update.
 
 ## Stripe webhooks (CG-031)
 

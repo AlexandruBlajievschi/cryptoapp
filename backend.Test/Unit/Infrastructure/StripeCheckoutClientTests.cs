@@ -44,6 +44,29 @@ public class StripeCheckoutClientTests
     }
 
     [Fact]
+    public async Task IncompleteOrAmbiguousSessionHistoryCannotAuthorizeAnotherCheckout()
+    {
+        const string session = """{"id":"cs_private","mode":"subscription","client_reference_id":"alice"}""";
+        string[] responses =
+        [
+            """{"object":"list","data":[]}""",
+            """{"object":"list","has_more":false,"data":[{}]}""",
+            $$"""{"object":"list","has_more":false,"data":[{{session}},{{session}}]}"""
+        ];
+        foreach (var body in responses)
+        {
+            using var http = new HttpClient(new FakeHttpMessageHandler(HttpStatusCode.OK, body));
+            var sdk = new StripeClient("sk_test_fake", httpClient: new SystemNetHttpClient(http, maxNetworkRetries: 0));
+            var client = Client(new SessionService(sdk));
+            var now = DateTimeOffset.UtcNow;
+            var failure = await Assert.ThrowsAsync<CheckoutProviderException>(() =>
+                client.FindSessionIdAsync("alice", now.AddHours(-23), now, default));
+            Assert.False(failure.Temporary);
+        }
+        _log.AssertExcludes("alice", "cs_private", "sk_test_fake");
+    }
+
+    [Fact]
     public async Task TimeoutIsTemporary()
     {
         var failure = await Assert.ThrowsAsync<CheckoutProviderException>(() =>
